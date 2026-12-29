@@ -59,7 +59,37 @@ final class LogReader
     private final Set<Integer> search = new HashSet<>();
     private final Set<Integer> unconfirmed = new HashSet<>();
     private int searchAge;
-    private int replacementSamples;
+    // A redraw isn't a new request. Keep late chunks of a large book together
+    // until a new Search, a change of owner, or a long period of inactivity.
+    private static final int SETTLE = 3;
+    private static final int EXPIRE = 30;
+    private int reported = -1;
+    private int savedCount = -1;
+    private int stableSearch;
+    private boolean settled;
+    private boolean opened;
+    private int received;
+    private int unknown;
+    private boolean foreign;
+
+    int reportedCount() { return reported; }
+
+    String guidance()
+    {
+        if (foreign) return "Open your own Collection Log outside a house.";
+        if (reported < 0) return "Waiting for the game total. Reopen your own Collection Log.";
+        if (!opened && received == 0)
+            return "Game total: " + reported + ". Open your own log and click Search. If it says Back, click Back then Search.";
+        String progress = "Read " + received + (received == 1 ? " item ID for " : " item IDs for ")
+            + reported + (reported == 1 ? " slot. " : " slots. ");
+        if (searchAge < SETTLE && received > 0) return progress + "Checking the scan...";
+        if (received == 0 && unknown != 0)
+            return progress + "Unrecognized item: " + unknown + ". Click Back, then Search to retry.";
+        if (received == 0 && searchAge < 8) return "Waiting for " + reported + " slots from Search...";
+        if (received == 0) return "No items received. Reopen your own log and use the native Search option.";
+        return progress + (unknown == 0 ? "" : "Unrecognized item: " + unknown + ". ")
+            + "Click Back, then Search to retry.";
+    }
     private boolean verifyEmpty;
     private final Set<Integer> staleRecent = new HashSet<>();
     private final Set<Integer> seen = new HashSet<>();
@@ -119,7 +149,11 @@ final class LogReader
     {
         search.clear();
         searchAge = 0;
-        replacementSamples = 0;
+        stableSearch = 0;
+        settled = false;
+        opened = false;
+        received = 0;
+        unknown = 0;
         verifyEmpty = false;
     }
 
@@ -132,16 +166,24 @@ final class LogReader
             resetSearch();
             return;
         }
-        if (id == TOGGLE_SEARCH || id == DRAW_LOG)
+        // The game may redraw the same book mid-transmission, including
+        // during a resize. Only the next actual toggle starts a new scan.
+        if (id == DRAW_LOG)
+        {
+            if (settled) resetSearch();
+            return;
+        }
+        if (id == TOGGLE_SEARCH)
         {
             resetSearch();
             // The toggle also handles closing Search. Its argument 1 forces
             // closure. Argument 0 toggles in either direction, so check the
             // resulting widget state on GameTick before accepting zero.
-            if (id == TOGGLE_SEARCH && event.getScriptEvent() != null)
+            if (event.getScriptEvent() != null)
             {
                 Object[] args = event.getScriptEvent().getArguments();
                 verifyEmpty = args != null && args.length > 1 && Integer.valueOf(0).equals(args[1]);
+                opened = verifyEmpty;
             }
             if (!seen.isEmpty()) stableZero = 0;
             return;
@@ -168,11 +210,18 @@ final class LogReader
             // A positive quantity contradicts an empty log even if this
             // client build does not recognize a newly released item.
             verifyEmpty = false;
-            if (!LogData.ALL.contains(item)) return;
-            search.add(item);
-            if (!seen.contains(item)) unconfirmed.add(item);
+            if (item <= 0) return;
             searchAge = 0;
-            replacementSamples = 0;
+            stableSearch = 0;
+            opened = true;
+            if (!LogData.ALL.contains(item))
+            {
+                unknown = item;
+                return;
+            }
+            if (search.add(item)) settled = false;
+            received = search.size();
+            if (!seen.contains(item)) unconfirmed.add(item);
         }
     }
 
@@ -199,7 +248,8 @@ final class LogReader
 
     boolean tick(Client client)
     {
-        if (visiting(client))
+        foreign = visiting(client);
+        if (foreign)
         {
             resetSearch();
             messages.clear();
@@ -211,7 +261,16 @@ final class LogReader
             Widget searchPane = client.getWidget(InterfaceID.Collection.CONTENT_SEARCH);
             if (searchPane == null || searchPane.isHidden()) verifyEmpty = false;
         }
-        return sample(client::getServerVarpValue, id ->
+        // Use the same values that the game uses to draw its title. A
+        // server-only read can still be zero when the client has the book.
+        int live = client.getVarpValue(VarPlayerID.COLLECTION_COUNT);
+        int maximum = client.getVarpValue(VarPlayerID.COLLECTION_COUNT_MAX);
+        return sample(key ->
+        {
+            if (key == VarPlayerID.COLLECTION_COUNT && live > 0) return live;
+            if (key == VarPlayerID.COLLECTION_COUNT_MAX && maximum > 0) return maximum;
+            return client.getServerVarpValue(key);
+        }, id ->
         {
             ItemComposition item = client.getItemDefinition(id);
             if (item == null) return null;
@@ -250,37 +309,55 @@ final class LogReader
         Set<Integer> before = known();
         int count = server.applyAsInt(VarPlayerID.COLLECTION_COUNT);
         int max = server.applyAsInt(VarPlayerID.COLLECTION_COUNT_MAX);
-        if (max <= 0 || count < 0 || count > max || count > LogData.ALL.size()
-            || (count == 0 && server.applyAsInt(VarPlayerID.COLLECTION_COUNT_HIGHSCORES) > 0))
+        if (opened && searchAge < EXPIRE && ++searchAge == EXPIRE)
         {
-            // The game itself falls back to the hiscore total while the live
-            // counter loads. Do not certify an empty account during this gap.
+            search.clear();
+            stableSearch = 0;
+            settled = false;
+            verifyEmpty = false;
+        }
+        // A positive total is useful even if the maximum hasn't arrived.
+        // An empty account still requires an initialized, stable game total.
+        if (count < 0 || (max > 0 && count > max) || count > LogData.ALL.size()
+            || (count == 0 && (max <= 0 || server.applyAsInt(VarPlayerID.COLLECTION_COUNT_HIGHSCORES) > 0)))
+        {
             stableZero = 0;
-            replacementSamples = 0;
+            stableSearch = 0;
+            reported = -1;
             synced = false;
             return before != null;
         }
 
-        boolean fullSearch = count > 0 && search.size() == count;
-        // A split response can temporarily match a delayed counter. Replacing
-        // known IDs retires active tasks, so require the same complete set for
-        // two further ticks without new packets before committing a repair.
-        if (fullSearch && verified != null && !search.containsAll(verified))
-        {
-            if (++replacementSamples < 3)
-            {
-                synced = false;
-                return before != null;
-            }
-        }
-        else replacementSamples = 0;
+        if (reported != count) stableSearch = 0;
+        reported = count;
+        if (settled && count != savedCount) resetSearch();
+        // A single personal Search can include additional item IDs on shared
+        // pages. Only count distinct, recognized IDs with positive quantities.
+        // Never use the old cache or stale overview entries to fill a short scan.
+        boolean fullSearch = !settled && count > 0 && search.size() >= count
+            && (verified == null || count <= savedCount || !verified.containsAll(search))
+            && (unknown == 0 || verified == null || search.containsAll(verified));
         if (fullSearch)
         {
+            if (++stableSearch < SETTLE)
+            {
+                if (savedCount != count || !unconfirmed.isEmpty()) synced = false;
+                return before != known();
+            }
+            // A shorter repeat of the same account total may just be waiting
+            // for a delayed tail. Keep the stronger baseline until it arrives.
+            if (savedCount == count && verified.size() > search.size() && verified.containsAll(search))
+            {
+                settled = true;
+                return false;
+            }
             seen.clear();
             seen.addAll(search);
             unconfirmed.clear();
             staleRecent.clear();
-            resetSearch();
+            // Keep the response briefly for a late tail. Do not reapply it
+            // each tick, or use it to pay for any future count increase.
+            settled = true;
             messages.clear();
         }
         boolean hasRecent = false;
@@ -300,18 +377,22 @@ final class LogReader
         // fresh evidence and can advance the user's task normally.
         if (stillStale != null) staleRecent.retainAll(stillStale);
 
+        // Count changes need new evidence, even if an earlier Search supplied
+        // more item IDs than slots. An old extra ID can never pay for a new slot.
+        int expected = count + (verified == null ? 0 : verified.size() - savedCount);
+
         // Match names only against a real increase over an established set.
         // A delayed duplicate popup cannot manufacture another unlock.
-        if (!messages.isEmpty() && verified != null && count > verified.size() && seen.size() < count)
+        if (!messages.isEmpty() && verified != null && count > savedCount && seen.size() < expected)
         {
             resolve(lookup);
         }
-        else if (!messages.isEmpty() && (++messageAge > 5 || verified != null && count > verified.size()))
+        else if (!messages.isEmpty() && (++messageAge > 5 || verified != null && count > savedCount))
         {
             messages.clear();
         }
 
-        stableZero = count == 0 && !hasRecent && search.isEmpty() ? Math.min(3, stableZero + 1) : 0;
+        stableZero = count == 0 && !hasRecent && unknown == 0 && search.isEmpty() ? Math.min(3, stableZero + 1) : 0;
         if (verifyEmpty && stableZero == 3)
         {
             seen.clear();
@@ -326,34 +407,46 @@ final class LogReader
         // Contradictory item evidence survives the timeout of the original
         // response. Require matching item IDs or a complete replacement.
         if (!unconfirmed.isEmpty()) unconfirmed.removeAll(seen);
-        synced = seen.size() == count && (count > 0 || stableZero == 3) && unconfirmed.isEmpty();
-        if (!search.isEmpty() && ++searchAge > 3) resetSearch();
-        if (synced && (verified == null || verified.size() != count || (fullSearch && !verified.equals(seen))))
+        synced = unconfirmed.isEmpty() && (fullSearch ||
+            (count > 0 ? seen.size() == expected : stableZero == 3 && seen.isEmpty()));
+        if (synced && (verified == null || savedCount != count || (fullSearch && !verified.equals(seen))))
         {
-            repaired |= verified != null && !seen.containsAll(verified);
+            // More IDs at an unchanged game total are a correction, not
+            // newly earned slots. Rebase live tasks without awarding credit.
+            repaired |= verified != null && (!seen.containsAll(verified) || savedCount == count);
             verified = Set.copyOf(seen);
-            pendingSave = encode(verified);
+            savedCount = count;
+            pendingSave = encode(verified, count);
         }
         return before != known();
     }
 
     // The bit position is the absolute game item ID. Reordering pages or
     // category lists between plugin releases cannot shift ownership.
-    private static String encode(Set<Integer> ids)
+    private static String encode(Set<Integer> ids, int count)
     {
         BitSet items = new BitSet();
         ids.forEach(items::set);
-        return "1:" + ids.size() + ":" + Base64.getEncoder().encodeToString(items.toByteArray());
+        // Retain v1 for ordinary profiles. Store both numbers if the account
+        // total and ID count differ, including across world hops and restarts.
+        String prefix = count == ids.size() ? "1:" : "2:" + count + ":";
+        return prefix + ids.size() + ":" + Base64.getEncoder().encodeToString(items.toByteArray());
     }
 
-    private static Set<Integer> decode(String value)
+    private Set<Integer> decode(String value)
     {
-        if (value == null || value.length() > 16384 || !value.startsWith("1:")) return null;
-        int sep = value.indexOf(':', 2);
-        if (sep < 3) return null;
+        if (value == null || value.length() > 16384) return null;
+        boolean extra = value.startsWith("2:");
+        if (!extra && !value.startsWith("1:")) return null;
+        int start = extra ? value.indexOf(':', 2) + 1 : 2;
+        if (extra && start < 4) return null;
+        int sep = value.indexOf(':', start);
+        if (sep <= start) return null;
         try
         {
-            int expected = Integer.parseInt(value.substring(2, sep));
+            int expected = Integer.parseInt(value.substring(start, sep));
+            int total = extra ? Integer.parseInt(value.substring(2, start - 1)) : expected;
+            if (extra && (total <= 0 || total >= expected)) return null;
             BitSet bits = BitSet.valueOf(Base64.getDecoder().decode(value.substring(sep + 1)));
             if (expected != bits.cardinality()) return null;
             Set<Integer> result = new HashSet<>();
@@ -363,7 +456,9 @@ final class LogReader
                 if (!LogData.ALL.contains(id)) return null;
                 result.add(id);
             }
-            return result.size() == expected ? Set.copyOf(result) : null;
+            if (result.size() != expected) return null;
+            savedCount = total;
+            return Set.copyOf(result);
         }
         catch (IllegalArgumentException invalid)
         {

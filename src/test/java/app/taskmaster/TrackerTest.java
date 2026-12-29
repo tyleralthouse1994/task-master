@@ -94,8 +94,28 @@ public class TrackerTest
         repair.logged.remove(9007);
         Board fixing=setup(repair);
         check(fixing.save.active.stream().anyMatch(a -> a.goal.title.contains("Right skull")), "before repair");
-        repair.logged.add(9007); fixing.repairedLog(); fixing.tick(repair,2);
+        repair.logged.add(9007); fixing.repairedLog(repair); fixing.tick(repair,2);
         check(fixing.save.completed==0 && repair.tier==2,"corrected sync awards rank but no false completion");
+        Snapshot partial = Fixtures.sample(1);
+        String pool = Page.POOLS.keySet().stream().filter(key -> key.startsWith("log:")
+            && Page.POOLS.get(key).size() >= 5).findFirst().orElseThrow();
+        Goal goal = new Goal("test", "Clues", 1, "Test", "", pool, 3, "slots");
+        Board keep = new Board(new Board.Save(), new Random(1));
+        Assignment live = new Assignment(goal, partial);
+        Assignment parked = new Assignment(goal, partial);
+        keep.save.active.add(live);
+        keep.save.parked.add(parked);
+        Iterator<Integer> ids = Page.POOLS.get(pool).iterator();
+        partial.logged.add(ids.next());
+        live.observe(partial, List.of());
+        partial.logged.add(ids.next());
+        keep.repairedLog(partial);
+        check(keep.save.active.contains(live) && keep.save.parked.contains(parked), "retain unfinished goals");
+        check(!live.observe(partial, List.of()) && live.progress == 1 && parked.progress == 0,
+            "a corrected slot cannot erase progress or advance a task");
+        partial.logged.add(ids.next());
+        check(live.observe(partial, List.of()) && live.progress == 2
+            && parked.observe(partial, List.of()) && parked.progress == 1, "normal progress after correction");
         Snapshot m=Fixtures.sample(3);
         Board medium=new Board(new Board.Save(),new Random(1));
         for(int i=0;i<1000&&!medium.save.mediumPetRolled;i++)

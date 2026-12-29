@@ -448,7 +448,7 @@ final class SidebarCanvas
             {
                 note("Sync collection log", 4, 4, ORANGE, bold);
                 height += 8;
-                message("Open your Collection Log, select Search and leave it blank for a few seconds. Your tasks resume after sync.");
+                message(v.guidance);
                 return;
             }
             if (v.complete)

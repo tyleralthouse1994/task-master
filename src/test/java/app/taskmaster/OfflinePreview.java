@@ -283,7 +283,7 @@ public final class OfflinePreview extends JPanel
                 System.out.println("Offline panel passed. All seven tiers, roll, simulated credit, promotion and final capes.");
                 return;
             }
-            JFrame frame=new JFrame(TrackerPanel.DISPLAY_NAME+" 5.1.1  /  Offline test character");
+            JFrame frame=new JFrame(TrackerPanel.DISPLAY_NAME+" 5.1.2  /  Offline test character");
             frame.setDefaultCloseOperation(WindowConstants.EXIT_ON_CLOSE);
             frame.setContentPane(preview);
             frame.setMinimumSize(new Dimension(1180,570));

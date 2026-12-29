@@ -56,9 +56,10 @@ final class TrackerView
         autoFill = board.autoFill;
         capes = board.capes;
         wins = s.value("kc:lms");
-        slots = s.logged == null ? -1 : s.logged.size();
+        slots = s.logged == null ? -1 : s.logTotal >= 0 ? s.logTotal : s.logged.size();
         String quest = QuestRoutes.nextHint(s);
-        if (s.logged == null) quest = "Open your Collection Log and leave Search blank for a few seconds.";
+        if (s.logged == null) quest = s.logHint.isEmpty()
+            ? "Open your Collection Log and click Search. If it says Back, click Back then Search." : s.logHint;
         else if (!s.members) quest = "Join a members world for the full set of goals.";
         String diary = s.logged != null && s.members ? Milestones.diaryHint(s, s.tier) : "";
         guidance = (diary + " " + quest).trim();

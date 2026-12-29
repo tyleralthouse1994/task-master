@@ -13,6 +13,8 @@ final class Snapshot
     static final int[] COMBAT = {0,20,50,75,100,120,126,126};
     final Map<String, Integer> totals = new HashMap<>();
     Set<Integer> logged;
+    int logTotal = -1;
+    String logHint = "";
     int total;
     int combat;
     boolean members;

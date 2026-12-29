@@ -38,6 +38,13 @@ public final class LogReaderTest
         }, id -> { throw new AssertionError("unexpected name lookup"); });
     }
 
+    private static boolean settle(LogReader reader, int count, int... recent)
+    {
+        sample(reader, count, recent);
+        sample(reader, count, recent);
+        return sample(reader, count, recent);
+    }
+
     private static void initial()
     {
         LogReader r = new LogReader(null);
@@ -81,14 +88,14 @@ public final class LogReaderTest
         r.transmit(new Object[]{4100, A, 43});
         check(!sample(r, 2), "quantity increase");
         r.transmit(new Object[]{4100, C, 1});
-        check(sample(r, 2) && r.known().equals(Set.of(A, C)), "complete batch");
+        check(settle(r, 2) && r.known().equals(Set.of(A, C)), "complete batch");
         LogReader all = new LogReader(null);
         LogData.REPLACEMENTS.keySet().forEach(id -> all.transmit(new Object[]{4100, id, 1}));
-        check(sample(all, LogData.REPLACEMENTS.size())
+        check(settle(all, LogData.REPLACEMENTS.size())
             && all.known().equals(Set.copyOf(LogData.REPLACEMENTS.values())), "canonical variants");
         check(!sample(all, LogData.REPLACEMENTS.size()), "unchanged variants");
         LogData.ALL.forEach(id -> all.transmit(new Object[]{4100, id, 1}));
-        check(sample(all, LogData.ALL.size()) && all.known().equals(LogData.ALL), "full catalog");
+        check(settle(all, LogData.ALL.size()) && all.known().equals(LogData.ALL), "full catalog");
         LogReader reload = new LogReader(all.takeSave());
         check(sample(reload, LogData.ALL.size()) && reload.known().equals(LogData.ALL), "full cache round trip");
     }
@@ -160,11 +167,13 @@ public final class LogReaderTest
                     if (method.getName().equals("getVarbitValue")) return host[0];
                     if (method.getName().equals("getServerVarbitValue")) return host[1];
                 }
-                if (method.getName().equals("getServerVarpValue"))
+                if (method.getName().equals("getServerVarpValue") || method.getName().equals("getVarpValue"))
                 {
-                    if (key == VarPlayerID.COLLECTION_COUNT_MAX) return LogData.ALL.size();
-                    if (key == VarPlayerID.COLLECTION_COUNT) return counters[0];
-                    if (key == VarPlayerID.COLLECTION_COUNT_HIGHSCORES) return counters[1];
+                    int offset = counters.length == 4 && method.getName().equals("getVarpValue") ? 2 : 0;
+                    if (key == VarPlayerID.COLLECTION_COUNT_MAX)
+                        return counters.length == 4 ? counters[offset + 1] : LogData.ALL.size();
+                    if (key == VarPlayerID.COLLECTION_COUNT) return counters[offset];
+                    if (key == VarPlayerID.COLLECTION_COUNT_HIGHSCORES) return counters.length == 4 ? 0 : counters[1];
                     return -1;
                 }
                 throw new AssertionError(method.getName());
@@ -189,6 +198,7 @@ public final class LogReaderTest
         r.script(client, script(42, 42, A, 1));
         check(!r.tick(client) && r.known() == null, "unrelated scripts cannot credit an item");
         r.script(client, pre);
+        check(!r.tick(client) && !r.tick(client) && r.known() == null, "await stable personal log");
         check(r.tick(client) && r.known().equals(Set.of(A)), "personal log accepted");
         host[0] = 1;
         r.script(client, script(4100, 4100, B, 1));
@@ -210,7 +220,7 @@ public final class LogReaderTest
         check(r.tick(player) && r.known() == null, "partial search disagrees with cache");
         for (int i = 0; i < 6; i++) r.tick(player);
         check(r.known() == null && r.takeSave() == null, "expired conflicting batch does not certify stale data");
-        r.script(player, new ScriptPreFired(7797));
+        r.script(player, script(4084, 4084, 0));
         r.transmit(new Object[]{4100, B, 1});
         check(!r.tick(player) && r.known() == null, "separate searches cannot combine");
         r.transmit(new Object[]{4100, C, 3});
@@ -281,10 +291,103 @@ public final class LogReaderTest
         check(sample(split, 2) && split.known() == null && !split.takeRepair() && split.takeSave() == null,
             "a misleading intermediate total cannot retire active tasks");
         split.transmit(new Object[]{4100, A, 1});
-        check(sample(split, 3) && split.known().equals(Set.of(A, B, C)) && !split.takeRepair(),
+        check(settle(split, 3) && split.known().equals(Set.of(A, B, C)) && !split.takeRepair(),
             "the late packet turns a supposed replacement into one legitimate unlock");
         check(new LogReader(split.takeSave()).sample(i -> i == VarPlayerID.COLLECTION_COUNT_MAX ? LogData.ALL.size()
             : i == VarPlayerID.COLLECTION_COUNT ? 3 : -1, id -> null), "only the final set is saved");
+    }
+
+    private static void scanBoundaries()
+    {
+        LogReader r = new LogReader(null);
+        Client player = client(new int[2], new int[]{2, 0});
+        r.script(player, script(4084, 4084, 0));
+        for (int i = 0; i < 9; i++) r.tick(player);
+        check(r.guidance().contains("No items received"), "report missing search event");
+        r.transmit(new Object[]{4100, A, 1});
+        for (int i = 0; i < 32; i++) r.tick(player);
+        check(r.guidance().contains("1 item ID for 2 slots"), "keep diagnostics after timeout");
+        r.transmit(new Object[]{4100, B, 1});
+        settle(r, 2);
+        check(r.known() == null && r.takeSave() == null, "expired scan cannot contribute");
+        r.transmit(new Object[]{4100, A, 1});
+        check(settle(r, 2) && r.known().equals(Set.of(A,B)), "complete retry");
+        r.transmit(new Object[]{4100, C, 1});
+        settle(r, 2);
+        check(r.known().equals(Set.of(A,B,C)) && r.takeRepair(), "late tail corrects without unlocking");
+        String large = r.takeSave();
+        check(large.startsWith("2:2:3:"), "persist distinct counters");
+        r.transmit(new Object[]{4100, A, 1});
+        settle(r, 3);
+        check(r.known() == null && r.takeSave() == null, "duplicate cannot pay for future slot");
+        r.script(player, script(4084, 4084, 0));
+        for (int item : new int[]{A,B,C}) r.transmit(new Object[]{4100, item, 1});
+        settle(r, 3);
+        check(r.known() == null && r.takeSave() == null, "repeat without evidence of a new slot");
+        LogReader reloaded = new LogReader(large);
+        reloaded.tick(player);
+        for (int item : new int[]{A,B}) reloaded.transmit(new Object[]{4100, item, 1});
+        settle(reloaded, 2);
+        check(reloaded.known().size() == 3 && !reloaded.takeRepair() && reloaded.takeSave() == null,
+            "delayed subset cannot trim stronger verified baseline");
+        LogReader fresh = new LogReader(null);
+        fresh.transmit(new Object[]{4100, 999999, 1});
+        settle(fresh, 0);
+        check(fresh.known() == null && fresh.takeSave() == null && fresh.guidance().contains("999999"),
+            "unknown positive item blocks a false empty profile");
+        for (String broken : new String[]{"2:0:3:", "2:4:3:", "2:3:3:", "2:2:4:"})
+        {
+            LogReader invalid = new LogReader(large.replace("2:2:3:", broken));
+            settle(invalid, 2);
+            check(invalid.known() == null, "invalid extended cache");
+        }
+    }
+
+    private static void largeLog()
+    {
+        // Match the reported size, without using a real character's items.
+        int[] slots = LogData.ALL.stream().mapToInt(Integer::intValue).sorted().toArray();
+        for (int scenario = 0; scenario < 6; scenario++)
+        {
+            int[] counters = scenario == 4 ? new int[]{0, 0, 1451, 1742}
+                : scenario == 5 ? new int[]{1451, 1742, 0, 0} : new int[]{1451, 1451};
+            Client player = client(new int[2], counters);
+            LogReader r = new LogReader(null);
+            r.script(player, script(4084, 4084, 0));
+            int n = scenario == 1 ? 1452 : 1451;
+            for (int i = 0; i < n; i++)
+            {
+                if (i == 739)
+                {
+                    if (scenario == 0) r.script(player, script(7797, 7797));
+                    if (scenario == 2) for (int t = 0; t < 6; t++) r.tick(player);
+                    check(r.known() == null && r.takeSave() == null, "no partial writes");
+                }
+                r.script(player, script(4100, 4100, slots[i], 1, 0, 486));
+            }
+            for (int t = 0; t < 6; t++) r.tick(player);
+            check(r.known() != null && r.known().size() == n, "1451-slot sync, scenario " + scenario);
+            Snapshot s = Fixtures.sample(7);
+            s.logged = r.known();
+            s.logTotal = r.reportedCount();
+            Board b = new Board(new Board.Save(), new java.util.Random(1));
+            b.autoFill = false;
+            b.refreshCatalog();
+            b.tick(s, 1);
+            TrackerView view = new TrackerView(s, b);
+            check(view.logSynced && view.slots == 1451 && view.canRoll && !view.complete,
+                "board shows official number and enables rolling");
+            b.request();
+            b.tick(s, 2);
+            check(b.save.active.size() == 1, "draw after sync");
+            String saved = r.takeSave();
+            LogReader reload = new LogReader(saved);
+            check(reload.tick(player) && reload.known().equals(r.known()), "restart keeps verified IDs");
+            check(reload.takeSave() == null, "no repeat saves at login");
+            check(sample(reload, 1452) && reload.known() == null, "old extras cannot pay for a new slot");
+            check(sample(reload, 1452, slots[n]) && reload.known().contains(slots[n]),
+                "a fresh item resolves one additional slot");
+        }
     }
 
     private static void events()
@@ -293,7 +396,7 @@ public final class LogReaderTest
             && LogReader.handles(7797) && LogReader.handles(3343) && !LogReader.handles(1), "event routing");
         LogReader outfit = new LogReader(null);
         for (int id = 13640; id <= 13647; id++) outfit.transmit(new Object[]{4100, id, 1});
-        check(sample(outfit, 4) && outfit.known().equals(Set.of(13640, 13642, 13644, 13646)),
+        check(settle(outfit, 4) && outfit.known().equals(Set.of(13640, 13642, 13644, 13646)),
             "Tithe Farm outfit variants share four underlying slots");
 
         LogReader spam = new LogReader(null);
@@ -337,6 +440,8 @@ public final class LogReaderTest
         stale();
         interruptedSearch();
         events();
+        scanBoundaries();
+        largeLog();
         System.out.println("Character collection sync passed (" + checks + " checks, " + LogData.ALL.size() + " IDs).");
     }
 }

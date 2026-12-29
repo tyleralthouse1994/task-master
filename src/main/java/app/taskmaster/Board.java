@@ -191,14 +191,23 @@ final class Board
 
     void request() { requested = true; }
 
-    // An authoritative rescan removing slots corrects a corrupt baseline.
-    // It cannot prove that another slot was newly earned since the draw.
-    void repairedLog()
+    // A corrected baseline is not a new unlock. Keep unrelated assignments
+    // and earned progress. The regular catalogue check retires exhausted goals.
+    void repairedLog(Snapshot s)
     {
-        java.util.function.Predicate<Assignment> log = a ->
-            a.goal.key.startsWith("log:") || a.goal.key.startsWith("item:");
-        dirty |= save.active.removeIf(log);
-        dirty |= save.parked.removeIf(log);
+        for (List<Assignment> list : List.of(save.active, save.parked))
+        {
+            for (Assignment a : list)
+            {
+                if (!a.goal.key.startsWith("log:") && !a.goal.key.startsWith("item:")) continue;
+                int now = a.reading(s);
+                if (now < 0 || now == a.previous) continue;
+                a.progress = Math.min(a.progress, now);
+                a.start = now - a.progress;
+                a.previous = now;
+                dirty = true;
+            }
+        }
         catalogDirty = true;
     }
     boolean canRoll()

@@ -7,7 +7,7 @@ A RuneLite task roller for Old School RuneScape. Roll one task at a time and wor
 ## Play
 
 1. Open the die icon after logging in on a regular world. The plugin reads each character separately. A new player can receive the Tutorial Island introduction.
-2. When prompted, open your own Collection Log, select **Search** and leave it blank for several game ticks. Use the same procedure if a newly logged item has yet to appear.
+2. Once your stats appear, open your own Collection Log and click **Search**. Leave the search field blank for a few seconds. The sidebar shows the game total and how many item IDs arrived. If the scan stalls, click **Back**, then **Search** to restart it. You can also do this to refresh a missing unlock.
 3. Click **Roll a task**. Click again to fill additional slots. Play normally. Each task finishes when the client reports enough new progress. Click an assignment to expand its details.
 4. Use the bottom button on the sidebar to open **Progress** and select a tier. In Diary, choose a category or hide completed requirements. In Collection Log, select an activity and check **Missing only** to see eligible drops. In Dashboard, choose an activity to drill down. **Tasks** shows the currently eligible pool. **Skills** shows base levels. **History** keeps the last 14 completions and a lifetime task count.
 
@@ -60,7 +60,7 @@ The plugin uses RuneLite profile configuration for task history, active progress
 
 ## Development
 
-Version 5.1.1 is a release candidate. Development requires a JDK. The project targets Java 11. The pre-release was compiled with JDK 17 against RuneLite 1.13.10. The project includes the Gradle 8.14.3 wrapper. The build uses the latest RuneLite release by default. The following commands pin the tested API.
+Version 5.1.2 targets Java 11 and was tested with JDK 17 against RuneLite 1.13.10. The project includes the Gradle 8.14.3 wrapper. The build uses the latest RuneLite release by default. The following commands pin the tested API.
 
 ```text
 gradlew.bat -PclientVersion=1.13.10 clean check jar

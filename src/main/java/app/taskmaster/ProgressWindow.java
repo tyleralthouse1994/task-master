@@ -340,7 +340,9 @@ final class ProgressWindow extends JPanel
         box.add(top,BorderLayout.NORTH);
         if (!view.logSynced)
         {
-            box.add(label("Open your Collection Log to sync.",TAN,true));
+            JLabel help = label("<html><body style='width:200px'>" + view.guidance + "</body></html>", TAN, true);
+            help.setToolTipText(view.guidance);
+            box.add(help);
             return box;
         }
         List<Integer> shown = new ArrayList<>();

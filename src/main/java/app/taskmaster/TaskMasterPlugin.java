@@ -327,7 +327,11 @@ public class TaskMasterPlugin extends Plugin
         }
         boolean logChanged = logReader.tick(client);
         reader.state.logged = logReader.known();
-        if (logReader.takeRepair()) board.repairedLog();
+        String hint = reader.state.logged == null ? logReader.guidance() : "";
+        logChanged |= !hint.equals(reader.state.logHint) || logReader.reportedCount() != reader.state.logTotal;
+        reader.state.logHint = hint;
+        reader.state.logTotal = logReader.reportedCount();
+        if (logReader.takeRepair()) board.repairedLog(reader.state);
         if (board.autoFill != config.autoFill() || board.capes != config.capes())
         {
             board.autoFill = config.autoFill();
