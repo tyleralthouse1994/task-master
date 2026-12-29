@@ -1,0 +1,376 @@
+package app.taskmaster;
+
+import com.google.gson.Gson;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParseException;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+import java.util.HashSet;
+import java.util.Set;
+import net.runelite.api.events.ChatMessage;
+
+/** Client-thread model. Changes are driven by game observations alone. */
+final class Board
+{
+    static final int SIZE = 3;
+    static final int KEEP = 14;
+    static final class Finish
+    {
+        final String id;
+        final String title;
+        final String category;
+        final String unit;
+        final int amount;
+        final long time;
+
+        Finish(Goal goal, long time)
+        {
+            id = goal.id;
+            title = goal.title;
+            category = goal.category;
+            amount = goal.amount;
+            unit = goal.unit;
+            this.time = time;
+        }
+    }
+
+    static final class Save
+    {
+        int version = 2;
+        boolean mediumPetRolled;
+        int lms = -1;
+        Map<String,Integer> clears = new HashMap<>();
+        int completed;
+        List<Assignment> active = new ArrayList<>();
+        List<Assignment> parked = new ArrayList<>();
+        Map<String, List<String>> pending = new HashMap<>();
+        List<Finish> history = new ArrayList<>();
+        Map<String, Integer> counts = new LinkedHashMap<>();
+
+        boolean valid()
+        {
+            return lms >= -1 && clears != null && clears.size() <= 7 && clears.entrySet().stream()
+                .allMatch(e -> !CapeProgress.series(e.getKey()).isEmpty() && e.getValue() != null && e.getValue() >= 0)
+                && (version == 1 || version == 2) && completed >= 0 && active != null && active.size() <= SIZE
+                && active.stream().allMatch(a -> a != null && a.valid())
+                && parked != null && parked.size() <= SIZE && parked.stream().allMatch(a -> a != null && a.valid())
+                && pending != null && pending.size() <= SIZE
+                && pending.values().stream().allMatch(ids -> ids != null && ids.size() <= 16
+                    && ids.stream().allMatch(id -> id != null && id.length() <= 100))
+                && history != null && history.size() <= KEEP && history.stream().allMatch(
+                    h -> h != null && h.id != null && h.title != null && h.unit != null && h.category != null)
+                && counts != null && counts.size() <= 32
+                && counts.values().stream().allMatch(n -> n != null && n >= 0)
+                && (version == 1 || validBoard());
+        }
+
+        private boolean validBoard()
+        {
+            // A single event must never award two copies of a restored assignment.
+            Set<String> keys = new HashSet<>();
+            Set<String> ids = new HashSet<>();
+            for (List<Assignment> assignments : List.of(active, parked))
+            {
+                for (Assignment a : assignments)
+                {
+                    if (!keys.add(a.goal.key) || !ids.add(a.goal.id)
+                        || a.start < 0 || a.previous < a.start || a.progress != a.previous - a.start)
+                    {
+                        return false;
+                    }
+                }
+            }
+            // Only personal count messages for the current assignment may survive a hop.
+            for (Map.Entry<String, List<String>> entry : pending.entrySet())
+            {
+                String key = entry.getKey();
+                if (CapeProgress.series(key).isEmpty() || active.stream().noneMatch(a -> a.goal.key.equals(key)))
+                    return false;
+                for (String receipt : entry.getValue())
+                {
+                    if (Assignment.receiptCount(key, receipt) < 1) return false;
+                }
+            }
+            return true;
+        }
+    }
+
+    final Save save;
+    private final Random random;
+    private final List<Goal> finished = new ArrayList<>();
+    private List<Goal> pool = List.of();
+    private boolean dirty;
+    private boolean catalogDirty = true;
+
+    Board(Save save, Random random)
+    {
+        this.save = save;
+        this.random = random;
+        if (save.version == 1)
+        {
+            // Old boards could contain XP, boss counts and partial diary objectives.
+            // Preserve the history and collection cache, then draw from the new rules.
+            save.active.clear();
+            save.parked.clear();
+            save.pending.clear();
+            save.version = 2;
+            dirty = true;
+        }
+    }
+
+    static Save decode(Gson gson, String json)
+    {
+        if (json == null)
+        {
+            return new Save();
+        }
+        try
+        {
+            // Gson runs Save's field initializers for absent fields. Check the
+            // envelope first so a damaged object cannot become a fresh board.
+            JsonObject root = gson.fromJson(json, JsonObject.class);
+            if (root == null || !root.has("version") || !root.get("version").isJsonPrimitive()
+                || !root.getAsJsonPrimitive("version").isNumber()) return null;
+            if (!List.of("1","2").contains(root.get("version").getAsString())) return null;
+            Save data = gson.fromJson(json, Save.class);
+            if (data != null && data.version == 2 && (!root.has("completed") || !root.has("active")
+                || !root.has("history") || !root.has("parked"))) return null;
+            if (data != null && data.valid())
+            {
+                return data;
+            }
+        }
+        catch (JsonParseException | IllegalStateException ignored)
+        {
+            // Never replace a damaged or newer save with a blank board.
+        }
+        return null;
+    }
+
+    List<Goal> pool()
+    {
+        return pool;
+    }
+
+    boolean chat(ChatMessage event)
+    {
+        boolean accepted = false;
+        for (Assignment a : save.active)
+        {
+            String key = a.goal.key;
+            if (key.startsWith("kc:") || key.startsWith("chat:"))
+            {
+                String id = Encounters.match(event, key);
+                if (id != null)
+                {
+                    List<String> ids = save.pending.computeIfAbsent(key, ignored -> new ArrayList<>());
+                    if (ids.size() < 16 && !ids.contains(id))
+                    {
+                        ids.add(id);
+                        accepted = true;
+                    }
+                }
+            }
+        }
+        return accepted;
+    }
+
+    void refreshCatalog()
+    {
+        catalogDirty = true;
+    }
+
+    boolean autoFill;
+    boolean capes;
+    boolean requested;
+
+    void request() { requested = true; }
+
+    // An authoritative rescan removing slots corrects a corrupt baseline.
+    // It cannot prove that another slot was newly earned since the draw.
+    void repairedLog()
+    {
+        java.util.function.Predicate<Assignment> log = a ->
+            a.goal.key.startsWith("log:") || a.goal.key.startsWith("item:");
+        dirty |= save.active.removeIf(log);
+        dirty |= save.parked.removeIf(log);
+        catalogDirty = true;
+    }
+    boolean canRoll()
+    {
+        return save.active.size() < SIZE && pool.stream().anyMatch(this::available);
+    }
+
+    private boolean available(Goal g)
+    {
+        if (g.category.equals("Pets") && g.tier == 3 && save.mediumPetRolled) return false;
+        return save.active.stream().noneMatch(a -> overlap(a.goal, g))
+            && save.parked.stream().noneMatch(a -> overlap(a.goal, g));
+    }
+
+    private static boolean overlap(Goal a, Goal b)
+    {
+        if (a.key.equals(b.key)) return true;
+        if (a.category.equals("Capes") && b.category.equals("Capes")) return true;
+        if (a.key.startsWith("log:") && b.key.startsWith("log:"))
+        {
+            if (Page.OWNER.get(a.key) == Page.OWNER.get(b.key)) return true;
+            Set<Integer> left = Page.POOLS.get(a.key), right = Page.POOLS.get(b.key);
+            if (left != null && right != null && !Collections.disjoint(left, right)) return true;
+        }
+        if (a.category.equals("Quests") && b.category.equals("Quests") &&
+            (a.key.equals("qp") || b.key.equals("qp"))) return true;
+        if (a.category.equals("Levels") && b.category.equals("Levels") &&
+            (a.key.equals("total") || b.key.equals("total"))) return true;
+        return a.key.startsWith("quest:RECIPE_FOR_DISASTER") && b.key.startsWith("quest:RECIPE_FOR_DISASTER");
+    }
+
+    List<Goal> tick(Snapshot s, long time)
+    {
+        finished.clear();
+        if (s.value("kc:lms") > save.lms)
+        {
+            save.lms = s.value("kc:lms");
+            dirty = true;
+        }
+        else if (save.lms >= 0) s.totals.put("kc:lms", save.lms);
+        save.clears.forEach((k,v) -> s.totals.merge(k, v, Math::max));
+        if (catalogDirty) s.rank();
+        if (s.logged == null && !QuestRoutes.onIsland(s))
+        {
+            pool = List.of();
+            catalogDirty = false;
+            requested = false;
+            return finished;
+        }
+        if (s.members && !save.parked.isEmpty())
+        {
+            dirty |= save.active.removeIf(a -> a.temporary && a.progress == 0 && a.reading(s) <= a.start);
+            while (save.active.size() < SIZE && !save.parked.isEmpty())
+            {
+                save.active.add(save.parked.remove(0));
+                dirty = catalogDirty = true;
+            }
+        }
+        for (Assignment a : new ArrayList<>(save.active))
+        {
+            int last = a.previous;
+            boolean moved = a.observe(s, save.pending.getOrDefault(a.goal.key, List.of()));
+            dirty |= moved || last != a.previous;
+            if (a.capeTarget > 0)
+            {
+                int now = s.value(a.goal.key);
+                if (now > save.clears.getOrDefault(a.goal.key,-1))
+                {
+                    save.clears.put(a.goal.key,now);
+                    dirty = true;
+                }
+                if (a.progress < a.goal.amount && CapeProgress.total(s, a.goal.key) >= a.capeTarget)
+                {
+                    save.active.remove(a);
+                    dirty = catalogDirty = true;
+                    continue;
+                }
+            }
+            if (a.progress >= a.goal.amount)
+            {
+                save.active.remove(a);
+                finished.add(a.goal);
+                save.completed++;
+                save.counts.merge(a.goal.category, 1, Integer::sum);
+                save.history.add(0, new Finish(a.goal, time));
+                if (save.history.size() > KEEP) save.history.remove(KEEP);
+                catalogDirty = true;
+            }
+            else if (moved && save.active.indexOf(a) > 0)
+            {
+                save.active.remove(a);
+                save.active.add(0, a);
+            }
+        }
+        dirty |= !save.pending.isEmpty();
+        save.pending.clear();
+        if (catalogDirty)
+        {
+            pool = Catalog.offers(s, random, capes);
+            catalogDirty = false;
+            for (Assignment a : new ArrayList<>(save.active))
+            {
+                Goal g = a.goal;
+                if (pool.stream().anyMatch(o -> o.key.equals(g.key))
+                    && !(g.category.equals("Pets") && g.tier == 3 && s.tier != 3)) continue;
+                if (!s.members && !a.temporary && save.parked.size() < SIZE) save.parked.add(a);
+                save.active.remove(a);
+                dirty = true;
+            }
+            if (save.mediumPetRolled && s.tier == 3) pool.removeIf(g -> g.category.equals("Pets"));
+        }
+        if (s.members && !save.parked.isEmpty() && save.active.size() < SIZE)
+        {
+            // Resume parked members' objectives before assigning any replacements.
+            // Observe them on the next tick to catch progress during a world change.
+            while (!save.parked.isEmpty() && save.active.size() < SIZE) save.active.add(save.parked.remove(0));
+            dirty = catalogDirty = true;
+            requested = false;
+            return finished;
+        }
+        while ((requested || autoFill) && save.active.size() < SIZE)
+        {
+            requested = false;
+            Goal next = pick(s);
+            if (next == null) break;
+            Assignment a = new Assignment(next, s);
+            if (s.tier == 3 && next.category.equals("Pets"))
+            {
+                save.mediumPetRolled = true;
+                pool.removeIf(g -> g.category.equals("Pets"));
+            }
+            a.temporary = !s.members && !save.parked.isEmpty();
+            save.active.add(a);
+            dirty = true;
+        }
+        requested = false;
+        return finished;
+    }
+
+    private Goal pick(Snapshot s)
+    {
+        // First choose a category, then a task so that large journals and CA
+        // amount variants cannot crowd out a single remaining requirement.
+        Map<String, List<Goal>> groups = new LinkedHashMap<>();
+        for (Goal g : pool)
+            if (available(g)) groups.computeIfAbsent(g.category, k -> new ArrayList<>()).add(g);
+        if (groups.isEmpty()) return null;
+        List<String> categories = new ArrayList<>(groups.keySet());
+        List<String> distinct = new ArrayList<>(categories);
+        distinct.removeIf(c -> save.active.stream().anyMatch(a -> a.goal.category.equals(c)));
+        if (!distinct.isEmpty()) categories = distinct;
+        List<String> weighted = new ArrayList<>();
+        for (String category : categories)
+        {
+            int weight = 20;
+            if (category.equals("Miniquests")) weight = new int[]{0,1,2,4,6,10,16,20}[s.tier];
+            if (category.equals("Pets") && s.tier == 3 || category.equals("Capes")) weight = 2;
+            for (int i = 0; i < weight; i++) weighted.add(category);
+        }
+        List<Goal> choices = groups.get(weighted.get(random.nextInt(weighted.size())));
+        if (choices.stream().anyMatch(g -> g.key.equals("qp")) && random.nextBoolean())
+            choices.removeIf(g -> !g.key.equals("qp"));
+        List<Goal> fresh = new ArrayList<>(choices);
+        fresh.removeIf(g -> save.history.stream().limit(5).anyMatch(h -> h.id.equals(g.id)));
+        if (!fresh.isEmpty()) choices = fresh;
+        return choices.get(random.nextInt(choices.size()));
+    }
+
+    boolean takeChange()
+    {
+        boolean value = dirty;
+        dirty = false;
+        return value;
+    }
+}

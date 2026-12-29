@@ -1,0 +1,17 @@
+build/
+.gradle/
+.idea/
+out/
+*.iml
+*.log
+
+# Keep local player data and exports out of source control
+.runelite/
+personal/
+*.json
+*.xls*
+*.tmp
+*.zip
+*.exe
+*.jar
+!gradle/wrapper/gradle-wrapper.jar

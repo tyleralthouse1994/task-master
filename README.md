@@ -1,0 +1,75 @@
+# Task Master
+
+A RuneLite task roller for Old School RuneScape. Roll one task at a time and work on up to three at once. The board follows the character’s levels, journal, regional diaries, Combat Achievement points and Collection Log.
+
+![Mixed styles in the standalone tester](docs/styles.png)
+
+## Play
+
+1. Open the die icon after logging in on a regular world. The plugin reads each character separately. A new player can receive the Tutorial Island introduction.
+2. When prompted, open your own Collection Log, select **Search** and leave it blank for several game ticks. Use the same procedure if a newly logged item has yet to appear.
+3. Click **Roll a task**. Click again to fill additional slots. Play normally. Each task finishes when the client reports enough new progress. Click an assignment to expand its details.
+4. Use the bottom button on the sidebar to open **Progress** and select a tier. In Diary, choose a category or hide completed requirements. In Collection Log, select an activity and check **Missing only** to see eligible drops. In Dashboard, choose an activity to drill down. **Tasks** shows the currently eligible pool. **Skills** shows base levels. **History** keeps the last 14 completions and a lifetime task count.
+
+Every requirement to finish the current tier must be met. Existing progress counts before the first roll. The first unfinished tier is the active tier. A single remaining named item can hold a high-level account in Beginner. The checklist shows why.
+
+| Finish | Total | Combat | Quests | Regional diaries | CA reference | Required slots |
+|---|---:|---:|---|---|---:|---:|
+| Beginner | 200 | 20 | 10 QP | — | — | 4 |
+| Easy | 500 | 50 | 50 QP | Easy | 41 | 106 |
+| Medium | 1,100 | 75 | 100 QP | Medium | 169 | 304 |
+| Hard | 1,600 | 100 | 200 QP | Hard | 436 | 573 |
+| Elite | 2,100 | 120 | 300 QP | Elite | 1,100 | 916 |
+| Master | 2,300 | 126 | All quests and miniquests | All | 1,965 | 1,144 |
+| Grandmaster | All 99 | 126 | All quests and miniquests | All | Full | 1,584 |
+
+The game’s reward thresholds take precedence over CA reference values. Slot totals summarize the individual targets. The [full checklist](docs/PROGRESSION.md) includes each boss group, raid, clue page, minigame and miscellaneous requirement.
+
+## Personalize Task Master
+
+Open the RuneLite plugin configuration, search for **Task Master** and select its gear. In **Appearance**, each view can use Diary, Collection Log or Dashboard independently. That gives 27 combinations. Changing styles never rolls, retires or completes a task.
+
+| Setting | Default | What changes |
+|---|---|---|
+| Sidebar style | Collection Log | Active cards, previews of eligible items and summaries |
+| Overlay style | Dashboard | In-game task display |
+| Progression | Collection Log | Checklist, item grid or character overview |
+| Sidebar layout | Compact list | Choose Compact list, Focus or Progress rings within any style |
+| Larger text | Off | Increase the text size on the three surfaces |
+
+The **Overlay** section controls visibility separately from appearance. **Show** defaults to Latest progress. Select **All active** for up to three tasks. For **Pinned task**, right-click a task to pin or unpin it, or click the card and choose **Pin**. When no pin is active, the overlay follows the latest progress. Pins are saved per character. The two visibility switches hide the overlay while fighting or banking. Background opacity defaults to 85%.
+
+Style settings follow the active RuneLite settings profile. Character progress and the pinned task use separate RuneScape profile keys. The Plugin Hub identifier is `task-master`. The internal configuration key remains `gnomework` for compatibility with existing profiles.
+
+## Tasks and notifications
+
+- **Keep three tasks active** automatically fills openings. The default is one roll per click.
+- **Wilderness and dangerous PvP** permits explicitly dangerous objectives. This starts off. Safety filters limit suggestions without relaxing rank requirements.
+- **Optional Grandmaster capes** adds short raid and competitive LMS goals. Open the Ferox LMS scoreboard to update wins. These goals never affect promotion.
+- **Task completed** and **Tier advanced** control notifications independently. Sound effects are optional and start off.
+
+![Task Master configuration in the RuneLite client](docs/settings.png)
+
+## Tracking limits
+
+The Collection Log records permanent ownership without recording the difficulty of every historical raid drop. Existing eligible slots count toward rank. Active raid objectives ask for normal or harder modes and suppress completion credit for observed Entry clears. The plugin cannot reconstruct unobserved raid modes or the original source of an item shared across pages. An assignment can retire when its target is already satisfied, an access condition changes or a sync repair invalidates its baseline.
+
+Task access uses known quest, level, world and encounter conditions. Equipment, travel costs, other players and all temporary requirements cannot be guaranteed. Some Slayer bosses need a current assignment. Special modes with temporary stats or separate game rules pause tracking. Future content and script changes may require a catalog update.
+
+The plugin uses RuneLite profile configuration for task history, active progress and the item cache. It sends no plugin requests to third-party services and has no account sign-in form. It reads game events without taking game actions. Upgrading from the earlier board retires obsolete active objectives and retains valid history and the log cache.
+
+## Development
+
+Version 5.1.1 is a release candidate. Development requires a JDK. The project targets Java 11. The pre-release was compiled with JDK 17 against RuneLite 1.13.10. The project includes the Gradle 8.14.3 wrapper. The build uses the latest RuneLite release by default. The following commands pin the tested API.
+
+```text
+gradlew.bat -PclientVersion=1.13.10 clean check jar
+gradlew.bat -PclientVersion=1.13.10 preview
+gradlew.bat -PclientVersion=1.13.10 run
+```
+
+On macOS or Linux use ./gradlew. The check task runs Java fixtures, including per-slot replay and headless UI tests. The preview task uses sample characters and test controls. In the Windows kit, the offline artwork pack supplies the native fonts and item images. A source-only preview falls back to text and item IDs. The installed plugin loads images and fonts through RuneLite at runtime. The run task starts the official developer client with the plugin registered. The live plugin has no progress simulation controls.
+
+Read [RuneLite’s Jagex Account guide](https://github.com/runelite/runelite/wiki/Using-Jagex-Accounts) for developer login. Keep the standard Jagex Launcher installation unchanged. The [Plugin Hub guide](https://github.com/runelite/plugin-hub) describes public review and installation.
+
+See [Collection Log reference](docs/LOGDATA.md) and the [achievement notice](src/main/resources/app/taskmaster/ACHIEVEMENT-NOTICES.txt). This community project is independent of Jagex and RuneLite.

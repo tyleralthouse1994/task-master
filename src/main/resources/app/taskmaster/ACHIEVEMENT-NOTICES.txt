@@ -1,0 +1,83 @@
+Achievement reference data
+
+The client supplies Combat Achievement points, character-specific reward
+thresholds and whole-region diary completion flags. Individual diary flags
+are used only for prerequisite guidance. Old School RuneScape is a trademark
+of Jagex Ltd.
+
+https://github.com/runelite/runelite/tree/master/runelite-api/src/main/java/net/runelite/api/gameval
+
+Skill thresholds and quest prerequisites were
+cross-checked against factual entries from Old School RuneScape Wiki contributors
+and Reldo's task index. Wiki articles are licensed under CC BY-NC-SA 3.0.
+Diary reminders were written for this plugin. No wiki articles or images are bundled.
+
+https://oldschool.runescape.wiki/w/Combat_Achievements
+https://oldschool.runescape.wiki/w/Quests/List
+https://oldschool.runescape.wiki/w/Achievement_Diary and its linked regional pages
+https://creativecommons.org/licenses/by-nc-sa/3.0/
+https://github.com/osrs-reldo/task-json-store
+
+Some access checks deliberately use completion of a quest or unboosted skill
+levels even if partial completion, temporary boosts or alternative routes suffice.
+The checks cannot guarantee gear, charges, inventory, prior team or party setup.
+
+The mapping of numbered diary tasks to packed game variables and legacy Karamja
+counters draws on the DiaryTasks table of osrs-data-sync. Its upstream source
+is Quest Helper. Both licenses follow.
+
+https://github.com/slappingpikachu/osrs-data-sync/tree/5e97d11b66a378deb2d38a7b97fc520877b3875c
+
+BSD 2-Clause License
+
+Copyright (c) 2026, stuffings
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+https://github.com/Zoinkwiz/quest-helper
+
+BSD 2-Clause License
+
+Copyright (c) 2020, Zoinkwiz
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this
+   list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.

@@ -1,0 +1,67 @@
+package app.taskmaster;
+
+import java.util.*;
+import net.runelite.api.Skill;
+
+/** One tier's independent checks. Display totals never substitute for a failed check. */
+final class Progress
+{
+    static final class Check
+    {
+        final String category, title;
+        final int have, need;
+        Check(String category, String title, int have, int need)
+        {
+            this.category = category;
+            this.title = title;
+            this.have = have;
+            this.need = need;
+        }
+        boolean met() { return have >= need; }
+        String text() { return (have < 0 ? "?" : Catalog.num(have)) + " / " + Catalog.num(need); }
+    }
+
+    final List<Check> checks = new ArrayList<>();
+    final Page.Allocation allocation;
+    final int tier;
+    final int slots, required;
+    int met;
+
+    Progress(Snapshot s, int tier)
+    {
+        this.tier = tier;
+        if (tier == 7)
+        {
+            int maxed = 0;
+            for (Skill skill : Snapshot.SKILLS) if (s.level(skill) >= 99) maxed++;
+            add("Character", "Skills at level 99", maxed, Snapshot.SKILLS.size());
+        }
+        else add("Character", "Total level", s.total, Snapshot.LEVELS[tier]);
+        add("Character", "Combat level", s.combat, Snapshot.COMBAT[tier]);
+        if (tier < 6) add("Character", "Quest points", s.value("qp"), QuestRoutes.qpTarget(tier));
+        else add("Character", "Quests and miniquests", QuestRoutes.journalCount(s), QuestRoutes.journalTarget(s));
+        if (tier > 1)
+        {
+            add("Character", "Diaries through " + Snapshot.TIERS[Math.min(tier,5)],
+                Milestones.diaryCount(s, tier), Milestones.diaryTarget(tier));
+            add("Character", "Combat Achievement points", s.value("ca:points"), Milestones.caTarget(s, tier));
+        }
+        allocation = new Page.Allocation(s.logged, tier);
+        slots = s.logged == null ? -1 : allocation.used.size();
+        required = allocation.required;
+        for (Page p : Page.ALL)
+        {
+            if (p.targets[tier] == 0) continue;
+            add(p.category, p.name + (p.category.equals("Clues") ? " clues" : ""),
+                s.logged == null ? -1 : allocation.credit.get(p), p.targets[tier]);
+        }
+    }
+
+    private void add(String category, String title, int have, int need)
+    {
+        Check check = new Check(category, title, have, need);
+        checks.add(check);
+        if (check.met()) met++;
+    }
+    boolean finished() { return met == checks.size(); }
+}
