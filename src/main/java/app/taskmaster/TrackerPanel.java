@@ -30,10 +30,11 @@ import javax.swing.plaf.basic.BasicScrollBarUI;
 
 import static app.taskmaster.SidebarCanvas.*;
 
-/** Tasks always advance through observations. Sidebar actions only roll, inspect or pin. */
+/** Tasks always advance through observations. Sidebar actions never change progress. */
 final class TrackerPanel extends JPanel
 {
     static final String DISPLAY_NAME = "Task Master";
+    private static final BufferedImage EMBLEM = TrackerArt.emblem(26);
     private final String title;
     private DisplayStyle sidebar = DisplayStyle.COLLECTION_LOG;
     private DisplayStyle progression = DisplayStyle.COLLECTION_LOG;
@@ -51,6 +52,7 @@ final class TrackerPanel extends JPanel
     private final Action open = new Action("Tasks, ranks & history");
     private final Action inspect = new Action("Inspect");
     private final Action pin = new Action("Pin");
+    private final Action wiki = new Action("Wiki");
     private final Action[] cards = new Action[Board.SIZE];
     private final Body body = new Body();
     private final JScrollPane scroll = new JScrollPane(body);
@@ -88,6 +90,13 @@ final class TrackerPanel extends JPanel
         body.add(roll);
         body.add(inspect);
         body.add(pin);
+        body.add(wiki);
+        wiki.setToolTipText("Open the Old School RuneScape Wiki in your browser");
+        wiki.addActionListener(e ->
+        {
+            Goal goal = details();
+            if (goal != null) Wiki.open(goal);
+        });
         pin.addActionListener(e -> togglePin(details()));
         inspect.addActionListener(e -> openBook(details()));
         roll.addActionListener(e -> { if (view != null && view.canRoll) handler.accept(view); });
@@ -123,9 +132,9 @@ final class TrackerPanel extends JPanel
 
     private void dimensions()
     {
-        int margin = dark() ? 10 : 13;
-        setBorder(BorderFactory.createEmptyBorder((dark() ? 54 : 61) + (larger ? 4 : 0), margin, margin, margin));
-        open.setPreferredSize(new Dimension(184, larger ? 44 : 40));
+        int margin = dark() ? 10 : 22;
+        setBorder(BorderFactory.createEmptyBorder((dark() ? 50 : 63) + (larger ? 4 : 0), margin, margin, margin));
+        open.setPreferredSize(new Dimension(184, larger ? 40 : 36));
     }
 
     void onRoll(Consumer<TrackerView> handler) { this.handler = handler; }
@@ -172,6 +181,7 @@ final class TrackerPanel extends JPanel
         {
             Window owner = SwingUtilities.getWindowAncestor(this);
             window = new JDialog(owner, title + "  /  Tasks");
+            window.setIconImage(TrackerArt.emblem(32));
             window.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
             book = new TaskBook();
             book.appearance(progression, larger);
@@ -207,7 +217,7 @@ final class TrackerPanel extends JPanel
         for (TrackerView.Card card : next.active)
         {
             if (card.progress == 0 || !"Clues".equals(card.goal.category)) continue;
-            Set<Integer> pool = Page.POOLS.get(card.goal.key);
+            Set<Integer> pool = next.ranks[next.tier].allocation.pool(card.goal.key);
             if (pool == null) continue;
             for (TrackerView.Card before : view.active)
             {
@@ -291,17 +301,15 @@ final class TrackerPanel extends JPanel
         {
             ThemeArt.frame(g, 0, 0, w, h);
             g.setColor(new Color(0x2d261d));
-            g.drawLine(12, getInsets().top - 6, w - 12, getInsets().top - 6);
+            g.drawLine(20, getInsets().top - 6, w - 21, getInsets().top - 6);
             g.setColor(new Color(0x776c5b));
-            g.drawLine(12, getInsets().top - 5, w - 12, getInsets().top - 5);
+            g.drawLine(20, getInsets().top - 5, w - 21, getInsets().top - 5);
         }
-        Font f = ThemeArt.font(larger ? 22 : 20, true);
-        int x = dark() ? 10 : Math.max(10, (w - g.getFontMetrics(f).stringWidth(title) - 40) / 2);
-        int y = getInsets().top / 2 - 2;
-        image(g, ThemeArt.item(sidebar == DisplayStyle.DIARY ? 25956 : 22711), x + 18, y);
-        label(g, title, x + 41, y, ORANGE, f);
-        if (dark() && view != null && view.logSynced && view.tier > 1)
-            image(g, ThemeArt.sprite(3397 + view.tier), w - 24, y);
+        Font f = ThemeArt.font(larger ? 22 : 20, true, larger);
+        int x = (w - g.getFontMetrics(f).stringWidth(title) - 34) / 2;
+        int y = (getInsets().top - 6 + (dark() ? 0 : 20)) / 2;
+        image(g, EMBLEM, x + 13, y);
+        label(g, title, x + 34, y, ORANGE, f);
         g.dispose();
     }
     static void text(Graphics2D g, String s, int x, int y, Color color, Font font)
@@ -373,8 +381,11 @@ final class TrackerPanel extends JPanel
                     s = progression == DisplayStyle.DIARY ? "View diary"
                         : progression == DisplayStyle.COLLECTION_LOG ? "View collection log" : "View progression";
                 Color c = !isEnabled() ? TAN : hot || this == roll ? dark() ? ORANGE : YELLOW : Color.WHITE;
-                Font f = ThemeArt.font(larger ? 18 : 16, true);
-                if (g.getFontMetrics(f).stringWidth(s) > w - 10) f = ThemeArt.font(16, true);
+                Font f = ThemeArt.font(larger ? 18 : 16, true, larger);
+                if (g.getFontMetrics(f).stringWidth(s) > w - 14)
+                    f = ThemeArt.font(16, true);
+                if (g.getFontMetrics(f).stringWidth(s) > w - 14)
+                    f = TrackerArt.font(11, true);
                 label(g, s, (w - g.getFontMetrics(f).stringWidth(s)) / 2, h / 2, c, f);
             }
             if (hasFocus() || (hot && getText().isEmpty()))
@@ -390,7 +401,17 @@ final class TrackerPanel extends JPanel
     private final class Body extends JPanel implements Scrollable
     {
         private SidebarCanvas canvas;
-        Body() { super(null); setOpaque(false); }
+        Body()
+        {
+            super(null);
+            setOpaque(false);
+            setToolTipText("");
+        }
+
+        @Override public String getToolTipText(MouseEvent e)
+        {
+            return canvas == null ? null : canvas.tierHint(e.getX(), e.getY());
+        }
 
         void refresh()
         {
@@ -405,7 +426,7 @@ final class TrackerPanel extends JPanel
             int width = Math.max(120, getWidth() > 0 ? getWidth() : 202);
             if (canvas != null && canvas.width == width) return;
             canvas = new SidebarCanvas(width, sidebar, layoutStyle, larger);
-            canvas.compose(view, status, pinned, expanded, observed, roll, cards, inspect, pin);
+            canvas.compose(view, status, pinned, expanded, observed, roll, cards, inspect, pin, wiki);
         }
 
         @Override protected void paintComponent(Graphics graphics)

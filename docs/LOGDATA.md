@@ -4,11 +4,13 @@ The index is pinned to [OpenRS2 cache 2807](https://archive.openrs2.org/caches/r
 
 ## Which items count
 
-The 1,742-item account total validates sync. The final 1,584 distinct required slots omit 23 random-event items, 26 optional cape items, 49 shared clue rewards, 47 entries on the separate rare clue pages and 13 scroll cases. The clue track follows the six ordinary pages. Black pickaxe belongs to Easy and the ring of 3rd age belongs to Elite. All eligible rare boss and raid drops remain in their own pools.
+The 1,742-item account total validates sync. With the full catalog enabled, the final 1,584 distinct required slots omit 23 random-event items, 26 optional cape items, 49 shared clue rewards, 47 entries on the separate rare clue pages and 13 scroll cases. The clue track follows the six ordinary pages. Black pickaxe belongs to Easy and the ring of 3rd age belongs to Elite. All eligible rare boss and raid drops remain in their own pools.
 
 Each finish target is an independent row in Targets.java. Splitting named prerequisites from the rest of their page ensures the correct item is required. The matcher assigns each owned ID at most once, first preferring exclusive slots. If an owned item is shared, a row can free it by claiming another available reward. Team members, pets and jars do not supply extra credits. In Grandmaster, the union has one display owner for each ID, including the two Chaos Elemental overlaps. Assignment progress always uses actual additions to the assigned source.
 
 Sync reads the local character’s personal Collection Log. Open a blank Search and allow several ticks for the results. Redrawing the same book keeps the current response. Starting a new Search clears the response. A full scan must supply at least the displayed number of distinct recognized item IDs with positive quantities and settle for three ticks. An incomplete scan cannot borrow items from a saved profile. The official slot count is stored separately when a scan returns additional IDs. These extra IDs cannot satisfy a future slot increase. When the count changes and an ID is missing, draws pause until the log reconciles. Recent slots, personal game messages and popups can identify additions. A corrected baseline preserves earned progress where possible and retires exhausted objectives without awarding a completion. Opening another player’s book cannot supply slots.
+
+The Wilderness filter affects required pages and rollable items only. The underlying account cache still stores every verified ID. Shared items can stay on an accessible page even when the dangerous source is hidden. For combat points, SafeCombat uses the task IDs in cache enums 3981–3986, struct parameter 1306, and the game’s task completion bits. Recheck those IDs, their tiers and new quest dependencies when updating the catalog.
 
 ## How to check a game update
 

@@ -27,7 +27,45 @@ final class QuestRoutes
     private static final Set<Quest> CHAPTERS = EnumSet.noneOf(Quest.class);
     private static final int[] QP_TARGETS = {0, 10, 50, 100, 200, 300, 0, 0};
 
+    private static final Set<Quest> WILDERNESS = EnumSet.of(FAMILY_CREST, DEVIOUS_MINDS,
+        MAGE_ARENA_I, MAGE_ARENA_II, ENTER_THE_ABYSS, CURSE_OF_THE_EMPTY_LORD);
+
     private QuestRoutes() {}
+
+    // Only unfinished dependencies matter. Someone who has already completed
+    // Enter the Abyss can safely continue to Temple of the Eye and Guardians.
+    static Set<Quest> blocked(Snapshot s)
+    {
+        Set<Quest> locked = EnumSet.copyOf(WILDERNESS);
+        locked.removeIf(s::done);
+        if (locked.isEmpty()) return locked;
+        boolean changed;
+        do
+        {
+            changed = false;
+            for (Route r : ROUTES)
+            {
+                if (locked.contains(r.quest)) continue;
+                for (Quest q : r.previous)
+                {
+                    if (locked.contains(q) && !s.done(r.quest))
+                    {
+                        changed |= locked.add(r.quest);
+                        break;
+                    }
+                }
+            }
+            if (!s.done(RECIPE_FOR_DISASTER) && CHAPTERS.stream().anyMatch(locked::contains))
+                changed |= locked.add(RECIPE_FOR_DISASTER);
+        }
+        while (changed);
+        return locked;
+    }
+
+    static boolean capeBlocked(Set<Quest> locked)
+    {
+        return locked.stream().anyMatch(q -> !MINIS.contains(q));
+    }
 
     static int qpTarget(int tier)
     {
@@ -38,7 +76,11 @@ final class QuestRoutes
     {
         // The game lists Recipe for Disaster once, although the API also
         // exposes every chapter. Do not count the same story twice.
-        return Math.max(QUESTS.length - CHAPTERS.size(), s.value("quests:max") + MINIS.size());
+        int target = Math.max(QUESTS.length - CHAPTERS.size(), s.value("quests:max") + MINIS.size());
+        if (s.filter != null)
+            for (Quest quest : s.filter.blocked)
+                if (!CHAPTERS.contains(quest)) target--;
+        return target;
     }
 
     static int journalCount(Snapshot s)
@@ -154,6 +196,8 @@ final class QuestRoutes
             link(s, result, WHILE_GUTHIX_SLEEPS, "Tormented Demons");
         }
 
+        if (s.filter != null) result.keySet().removeAll(s.filter.blocked);
+
         // Keep the next playable link in long chains available after QP rolls
         // stop. Revisit dependencies only while adding a new prerequisite.
         boolean changed;
@@ -187,6 +231,7 @@ final class QuestRoutes
         String fallback = "";
         for (Route r : ROUTES)
         {
+            if (s.filter != null && s.filter.blocked.contains(r.quest)) continue;
             if (s.value("quest:" + r.quest.name()) != 0) continue;
             if (!required.containsKey(r.quest) && (s.tier < r.tier || (s.tier < 6 &&
                 (r.mini || s.value("qp") >= qpTarget(s.tier))))) continue;
@@ -194,7 +239,7 @@ final class QuestRoutes
             if (missing.isEmpty()) return r.quest.getName() + ". " + r.detail;
             if (fallback.isEmpty()) fallback = r.quest.getName() + " needs " + missing + ".";
         }
-        if (fallback.isEmpty() && (s.tier >= 6 || s.value("qp") < qpTarget(s.tier))
+        if (fallback.isEmpty() && journalCount(s) < journalTarget(s) && (s.tier >= 6 || s.value("qp") < qpTarget(s.tier))
             && s.value("quests:max") > s.value("quests"))
         {
             return "Check the quest journal for an unfinished quest.";
@@ -217,6 +262,7 @@ final class QuestRoutes
         int choices = 0;
         for (Route r : ROUTES)
         {
+            if (s.filter != null && s.filter.blocked.contains(r.quest)) continue;
             boolean needed = required.containsKey(r.quest);
             if (s.value("quest:" + r.quest.name()) != 0 ||
                 (!needed && (s.tier < r.tier || (!r.mini && !points && s.tier < 6))) ||
@@ -300,15 +346,9 @@ final class QuestRoutes
             {
                 if (s.level(e.getKey()) < e.getValue()) return e.getKey().getName() + " " + e.getValue();
             }
+            if (!s.risk && WILDERNESS.contains(quest)) return "Wilderness rolls enabled";
             switch (quest)
             {
-                case FAMILY_CREST:
-                case DEVIOUS_MINDS:
-                case MAGE_ARENA_I:
-                case MAGE_ARENA_II:
-                case ENTER_THE_ABYSS:
-                case CURSE_OF_THE_EMPTY_LORD:
-                    return s.risk ? "" : "Wilderness rolls enabled";
                 case BONE_VOYAGE:
                     return s.value("kudos") >= 100 ? "" : "100 museum kudos";
                 case MONKEY_MADNESS_II:

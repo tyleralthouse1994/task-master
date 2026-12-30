@@ -45,9 +45,16 @@ final class TrackerView
     final int wins;
     final boolean risk;
     final boolean logSynced;
+    final boolean hideCompleted;
 
     TrackerView(Snapshot s, Board board)
     {
+        this(s, board, false);
+    }
+
+    TrackerView(Snapshot s, Board board, boolean hideCompleted)
+    {
+        this.hideCompleted = hideCompleted;
         name = s.name;
         logged = s.logged == null ? java.util.Set.of() : java.util.Set.copyOf(s.logged);
         ranks = s.ranks.clone();
@@ -88,6 +95,22 @@ final class TrackerView
         {
             groups.computeIfAbsent(g.category, k -> new ArrayList<>()).add(g);
         }
+    }
+
+    /** Rank gates include all lower tiers. Inspecting a tier shows only its
+     * new or increased targets, independent of the player's active assignment. */
+    List<Progress.Check> tierChecks(int rank)
+    {
+        Map<String, Integer> previous = new LinkedHashMap<>();
+        if (rank > 1)
+        {
+            for (Progress.Check c : ranks[rank - 1].checks)
+                previous.put(c.category + "/" + c.title, c.need);
+        }
+        List<Progress.Check> current = new ArrayList<>();
+        for (Progress.Check c : ranks[rank].checks)
+            if (c.need > previous.getOrDefault(c.category + "/" + c.title, 0)) current.add(c);
+        return current;
     }
 
     String stat(String key)

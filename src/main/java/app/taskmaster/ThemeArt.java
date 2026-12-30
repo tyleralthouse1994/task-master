@@ -75,6 +75,13 @@ final class ThemeArt
         return f==null ? TrackerArt.font(Math.max(10,size-3),bold) : f.deriveFont((float)size);
     }
 
+    // The game font is drawn for a fixed pixel grid. At larger sizes use a
+    // scalable face measured at the actual layout size, never a scaled bitmap.
+    static Font font(int size, boolean bold, boolean large)
+    {
+        return large ? TrackerArt.font(Math.max(13, size - 3), bold) : font(size, bold);
+    }
+
     static BufferedImage icon(Goal g)
     {
         if (g.key.startsWith("item:"))

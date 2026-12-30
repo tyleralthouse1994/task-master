@@ -28,10 +28,12 @@ final class TaskBook extends JPanel
     private final JLabel caption = label("", MINT, 12);
     private final JLabel matches = label("", ASH, 12);
     private final JTextField query = new JTextField();
+    private final JLabel searchLabel = label("Search",GOLD,13);
     private final JComboBox<String> group = new JComboBox<>();
     private final JList<Goal> goals = new JList<>();
     private final JPanel detail = new JPanel(new BorderLayout());
     private final JPanel history = new JPanel();
+    private final Stats stats = new Stats();
     private final List<Goal> all = new ArrayList<>();
     private TrackerView view;
     private boolean changing;
@@ -44,18 +46,22 @@ final class TaskBook extends JPanel
     TaskBook()
     {
         super(new BorderLayout(0, 8));
-        setBorder(BorderFactory.createEmptyBorder(10,12,12,12));
+        // The outer bevel occupies up to 20 pixels, including the corners.
+        setBorder(BorderFactory.createEmptyBorder(21,22,23,22));
         JPanel header = transparent(new BorderLayout(8,0));
         JPanel brand = transparent(new BorderLayout(7,0));
-        brand.add(new JPanel()
+        brand.add(new JLabel(new ImageIcon(TrackerArt.emblem(30))),BorderLayout.WEST);
+        JPanel headings = new JPanel(new BorderLayout(10,0))
         {
-            @Override protected void paintComponent(Graphics graphics)
+            @Override public void doLayout()
             {
-                graphics.drawImage(ThemeArt.item(22711),0,(getHeight()-32)/2,null);
+                // At minimum window width keep the character and rank visible.
+                // The emblem still identifies the plugin in compact mode.
+                title.setVisible(title.getPreferredSize().width + caption.getPreferredSize().width + 10 <= getWidth());
+                super.doLayout();
             }
-            @Override public Dimension getPreferredSize() { return new Dimension(36,32); }
-        },BorderLayout.WEST);
-        JPanel headings = transparent(new BorderLayout(10,0));
+        };
+        headings.setOpaque(false);
         headings.add(title,BorderLayout.WEST);
         caption.setHorizontalAlignment(SwingConstants.RIGHT);
         headings.add(caption,BorderLayout.CENTER);
@@ -68,14 +74,14 @@ final class TaskBook extends JPanel
             tabs[i].addActionListener(e -> select(index));
             tabsRow.add(tabs[i]);
         }
-        tabsRow.setPreferredSize(new Dimension(315,35));
+        tabsRow.setPreferredSize(new Dimension(305,33));
         header.add(tabsRow, BorderLayout.EAST);
         add(header, BorderLayout.NORTH);
         pages.setOpaque(false);
         add(pages, BorderLayout.CENTER);
         pages.add(catalogPage(), "0");
         pages.add(progression, "1");
-        pages.add(new Stats(), "2");
+        pages.add(stats, "2");
         history.setLayout(new BoxLayout(history, BoxLayout.Y_AXIS));
         history.setBackground(INK);
         pages.add(scroll(history), "3");
@@ -94,6 +100,11 @@ final class TaskBook extends JPanel
         appearance = style;
         larger = large;
         progression.appearance(style,large);
+        query.setFont(font(larger ? 16 : 14,false));
+        group.setFont(font(larger ? 15 : 13,false));
+        searchLabel.setFont(font(larger ? 15 : 13,true));
+        matches.setFont(font(larger ? 14 : 12,true));
+        goals.setFixedCellHeight(larger ? 59 : 52);
         select(selectedTab);
         if (view != null) present(view);
         revalidate();
@@ -142,7 +153,7 @@ final class TaskBook extends JPanel
     {
         JPanel main = transparent(new BorderLayout(0,12));
         JPanel top = transparent(new BorderLayout(10,0));
-        top.add(label("Search",GOLD,13), BorderLayout.WEST);
+        top.add(searchLabel, BorderLayout.WEST);
         query.setBackground(SURFACE);
         query.setForeground(PAPER);
         query.setCaretColor(PAPER);
@@ -182,8 +193,8 @@ final class TaskBook extends JPanel
                     g.fillRect(0,0,4,getHeight());
                 }
                 text(g,goal.category.toUpperCase(Locale.ENGLISH)+"    ·    "+TIERS[goal.tier],15,18,
-                    accent(goal.category),font(10,true));
-                Font nameFont = font(13,true);
+                    accent(goal.category),font(larger ? 12 : 10,true));
+                Font nameFont = font(larger ? 15 : 13,true);
                 String name = goal.title;
                 if (g.getFontMetrics(nameFont).stringWidth(name) > getWidth()-25)
                 {
@@ -191,7 +202,7 @@ final class TaskBook extends JPanel
                     while (n>0 && g.getFontMetrics(nameFont).stringWidth(name.substring(0,n)+"…") > getWidth()-25) n--;
                     name = name.substring(0,n)+"…";
                 }
-                text(g,name,15,39,PAPER,nameFont);
+                text(g,name,15,larger ? 44 : 39,PAPER,nameFont);
                 g.dispose();
             }
         });
@@ -221,49 +232,69 @@ final class TaskBook extends JPanel
         changing = false;
         update(false);
         history.removeAll();
-        record(Catalog.num(view.completed)+(view.completed == 1 ? " task completed" : " tasks completed"), "Last "+view.history.size()+" shown",GOLD);
+        record(Catalog.num(view.completed)+(view.completed == 1 ? " task completed" : " tasks completed"), "Last "+view.history.size()+" shown",GOLD,null);
         for (Board.Finish f : next.history)
         {
             record(f.title, DATE.format(Instant.ofEpochMilli(f.time))+"    ·    "+f.category+"    ·    "
-                +Catalog.num(f.amount)+" "+f.unit,accent(f.category));
+                +Catalog.num(f.amount)+" "+f.unit,accent(f.category),f);
         }
-        if (next.history.isEmpty()) record("Your first task is waiting", "Finish any active task to start your history.",MINT);
+        if (next.history.isEmpty()) record("Your first task is waiting", "Finish any active task to start your history.",MINT,null);
         history.revalidate();
+        stats.present(next);
         progression.present(view);
         repaint();
     }
 
-    private void record(String title, String note, Color color)
+    private void record(String title, String note, Color color, Board.Finish finish)
     {
-        JPanel row = new JPanel(new GridLayout(2,1));
+        JPanel row = new JPanel(new BorderLayout(8,0));
         row.setBackground(SURFACE);
         row.setBorder(BorderFactory.createEmptyBorder(6,14,6,14));
-        row.setMaximumSize(new Dimension(Integer.MAX_VALUE,58));
-        JLabel name = label(title,PAPER,14);
+        row.setMaximumSize(new Dimension(Integer.MAX_VALUE,larger ? 68 : 58));
+        JLabel name = label(title,PAPER,larger ? 16 : 14);
         name.setToolTipText(title);
-        row.add(name);
-        row.add(label(note,color,12));
+        JPanel lines = transparent(new GridLayout(2,1));
+        lines.add(name);
+        lines.add(label(note,color,larger ? 14 : 12));
+        row.add(lines);
+        if (finish != null) row.add(wiki(title, () -> Wiki.history(finish)),BorderLayout.EAST);
         history.add(row);
         history.add(Box.createVerticalStrut(5));
+    }
+
+    private JButton wiki(String topic, Runnable action)
+    {
+        JButton wiki = button("Wiki");
+        wiki.setOpaque(false);
+        wiki.setContentAreaFilled(false);
+        wiki.setForeground(GOLD);
+        wiki.setFont(font(larger ? 15 : 13, true));
+        wiki.setBorder(BorderFactory.createEmptyBorder(0,4,0,4));
+        wiki.setToolTipText("Open the OSRS Wiki for " + topic);
+        wiki.addActionListener(e -> action.run());
+        return wiki;
     }
 
     void select(int index)
     {
         selectedTab = index;
-        boolean dark = appearance == DisplayStyle.DASHBOARD;
         setBackground(new Color(0x272727));
         title.setForeground(ProgressWindow.ORANGE);
-        title.setFont(ThemeArt.font(larger ? 19 : 16, true));
-        caption.setFont(ThemeArt.font(larger ? 18 : 16, false));
+        title.setFont(ThemeArt.font(larger ? 19 : 16, true,larger));
+        caption.setFont(ThemeArt.font(larger ? 18 : 16, false,larger));
         caption.setForeground(ProgressWindow.TAN);
         layout.show(pages, Integer.toString(index));
         for (int i = 0; i < tabs.length; i++)
         {
             JButton tab = tabs[i];
-            tab.setFont(ThemeArt.font(larger ? 18 : 16, i == index));
-            tab.setBorder(BorderFactory.createEmptyBorder(0,2,0,2));
-            tab.setBackground(dark ? new Color(i == index ? 0x181818 : 0x363636)
-                : new Color(i == index ? 0x30271e : 0x4a4035));
+            Font face = ThemeArt.font(larger ? 18 : 16, i == index,larger);
+            if (tab.getFontMetrics(face).stringWidth(tab.getText()) > 71) face = font(14,i==index);
+            tab.setFont(face);
+            tab.setOpaque(false);
+            tab.setContentAreaFilled(false);
+            tab.setBorder(i == index
+                ? BorderFactory.createMatteBorder(0,0,2,0,ProgressWindow.ORANGE)
+                : BorderFactory.createEmptyBorder(0,0,2,0));
             tab.setForeground(i == index ? ProgressWindow.ORANGE : PAPER);
         }
     }
@@ -338,24 +369,26 @@ final class TaskBook extends JPanel
                 }
             };
             sheet.setBorder(BorderFactory.createEmptyBorder(16,20,18,20));
-            JPanel header = transparent(new GridLayout(2,1));
-            header.setBorder(BorderFactory.createEmptyBorder(4,58,4,0));
-            header.add(label(g.category.toUpperCase(Locale.ENGLISH),accent(g.category),11));
-            header.add(label(TIERS[g.tier],PAPER,15));
+            JPanel header = transparent(new BorderLayout(5,0));
+            header.setBorder(BorderFactory.createEmptyBorder(4,44,4,0));
+            JPanel summary = transparent(new GridLayout(2,1));
+            JLabel kind = label(g.category.toUpperCase(Locale.ENGLISH),accent(g.category),larger ? 12 : 11);
+            kind.setToolTipText(g.category);
+            summary.add(kind);
+            summary.add(label(TIERS[g.tier],PAPER,larger ? 16 : 15));
+            header.add(summary);
+            header.add(wiki(g.title, () -> Wiki.open(g)),BorderLayout.EAST);
             sheet.add(header,BorderLayout.NORTH);
-            JPanel body = transparent(new BorderLayout(0,12));
-            body.add(copy(g.title,face(21)), BorderLayout.NORTH);
-            body.add(copy(g.detail,font(14,false)), BorderLayout.CENTER);
-            JScrollPane inner = scroll(body);
+            JScrollPane inner = scroll(description(g));
             inner.setOpaque(false);
             inner.getViewport().setOpaque(false);
             sheet.add(inner);
             JPanel foot = transparent(new GridLayout(3,1,0,4));
             foot.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(1,0,0,0,TRACK),
                 BorderFactory.createEmptyBorder(10,0,0,0)));
-            foot.add(label(active == null ? "WHEN ASSIGNED" : "ACTIVE TASK",accent(g.category),10));
-            foot.add(label(signal(g), PAPER,13));
-            foot.add(label(active == null ? "Goal    ·    "+Catalog.num(g.amount)+" "+g.unit : active.counter,PAPER,13));
+            foot.add(label(active == null ? "WHEN ASSIGNED" : "ACTIVE TASK",accent(g.category),larger ? 12 : 10));
+            foot.add(label(signal(g), PAPER,larger ? 15 : 13));
+            foot.add(label(active == null ? "Goal    ·    "+Catalog.num(g.amount)+" "+g.unit : active.counter,PAPER,larger ? 15 : 13));
             sheet.add(foot,BorderLayout.SOUTH);
             detail.add(sheet);
         }
@@ -363,17 +396,23 @@ final class TaskBook extends JPanel
         detail.repaint();
     }
 
-    private static JTextArea copy(String value, Font font)
+    // A text pane tracks the viewport width, keeping the description
+    // readable when large text or a narrow window needs an extra line.
+    private JTextPane description(Goal goal)
     {
-        JTextArea a = new JTextArea(value);
-        a.setFont(font);
-        a.setForeground(PAPER);
-        a.setOpaque(false);
-        a.setEditable(false);
-        a.setLineWrap(true);
-        a.setWrapStyleWord(true);
-        a.setBorder(null);
-        return a;
+        JTextPane text = new JTextPane();
+        text.setEditable(false);
+        text.setOpaque(false);
+        text.setBorder(BorderFactory.createEmptyBorder(0,0,0,4));
+        text.setFont(font(larger ? 16 : 14,false));
+        text.setForeground(PAPER);
+        text.setText(goal.title + "\n\n" + goal.detail);
+        javax.swing.text.SimpleAttributeSet titleStyle = new javax.swing.text.SimpleAttributeSet();
+        javax.swing.text.StyleConstants.setFontSize(titleStyle, larger ? 23 : 21);
+        javax.swing.text.StyleConstants.setBold(titleStyle, true);
+        text.getStyledDocument().setCharacterAttributes(0,goal.title.length(),titleStyle,false);
+        text.setCaretPosition(0);
+        return text;
     }
 
     void inspect(int tier) { progression.inspect(tier); }
@@ -404,30 +443,56 @@ final class TaskBook extends JPanel
 
     private final class Stats extends JPanel
     {
-        Stats() { setBackground(INK); }
-        @Override protected void paintComponent(Graphics graphics)
+        Stats()
         {
-            super.paintComponent(graphics);
-            if (view == null) return;
-            Graphics2D g = (Graphics2D)graphics.create();
-            smooth(g);
-            int w = getWidth(), h = getHeight();
+            super(new BorderLayout(0,10));
+            setBackground(INK);
+            setBorder(BorderFactory.createEmptyBorder(8,10,10,10));
+        }
+
+        private TrackerView previous;
+        private boolean large;
+
+        void present(TrackerView next)
+        {
+            if (previous != null && next.stats.equals(previous.stats) && next.total == previous.total
+                && next.combat == previous.combat && next.hideCompleted == previous.hideCompleted && larger == large)
+                return;
+            previous = next;
+            large = larger;
+            removeAll();
+            JPanel top = transparent(new BorderLayout());
+            top.add(label("Your skills",PAPER,larger ? 22 : 20));
+            top.add(label("Total "+Catalog.num(next.total)+"     ·     Combat "+next.combat,MINT,
+                larger ? 16 : 14),BorderLayout.EAST);
+            add(top,BorderLayout.NORTH);
+            JPanel cards = transparent(new GridLayout(6,4,6,6));
+            for (Skill skill : SKILLS)
             {
-                text(g,"Your skills",4,24,PAPER,face(22));
-                right(g,"Total "+Catalog.num(view.total)+"     ·     Combat "+view.combat,w-5,23,MINT,font(14,true));
-                int i = 0;
-                for (Skill skill : Skill.values())
-                {
-                    if ("OVERALL".equals(skill.name())) continue;
-                    int x = (i%4)*w/4, y = 42+(i/4)*(h-42)/6;
-                    g.setColor(SURFACE);
-                    g.fillRoundRect(x,y,w/4-6,(h-42)/6-6,10,10);
-                    text(g,skill.getName(),x+11,y+18,ASH,font(12,true));
-                    text(g,view.stat("level:"+skill.name()),x+11,y+42,GOLD,face(20));
-                    i++;
-                }
+                String key = "level:"+skill.name();
+                if (next.hideCompleted && next.stats.getOrDefault(key,-1) >= 99) continue;
+                String name = skill.getName();
+                JButton card = button("");
+                card.setName(name);
+                card.setBackground(SURFACE);
+                card.setLayout(new GridLayout(2,1));
+                card.setBorder(BorderFactory.createEmptyBorder(2,8,2,8));
+                card.getAccessibleContext().setAccessibleName(name);
+                card.add(label(name,ASH,larger ? 14 : 12));
+                card.add(label(next.stat(key),GOLD,larger ? 18 : 16));
+                card.addActionListener(e -> Wiki.skill(name));
+                card.setToolTipText("Open the OSRS Wiki for " + name);
+                cards.add(card);
             }
-            g.dispose();
+            if (cards.getComponentCount() == 0) add(label("All skills at level 99",MINT,16));
+            else
+            {
+                // Keep the normal four-column spacing even when maxed skills are hidden.
+                while (cards.getComponentCount() < SKILLS.size()) cards.add(Box.createGlue());
+                add(cards);
+            }
+            revalidate();
+            repaint();
         }
     }
 }

@@ -22,7 +22,8 @@ public final class OfflinePreview extends JPanel
     final JComboBox<String> active = new JComboBox<>();
     final JCheckBox automatic = toggle("Auto-fill",false);
     final JCheckBox capes = toggle("Capes",false);
-    final JCheckBox risk = toggle("Wilderness",false);
+    final JCheckBox blocked = toggle("Block Wilderness",true);
+    final JCheckBox missing = toggle("Hide completed", false);
     final JButton advance = button("Simulate +1");
     final JButton reset = button("Reset");
     final JLabel status = new JLabel();
@@ -53,7 +54,7 @@ public final class OfflinePreview extends JPanel
         JLabel title = new JLabel("OFFLINE TEST");
         title.setForeground(GOLD); title.setFont(font(12,true));
         head.add(title);
-        head.add(stage); head.add(automatic); head.add(capes); head.add(risk);
+        head.add(stage); head.add(automatic); head.add(capes); head.add(blocked); head.add(missing);
         reset.setBackground(TRACK);reset.setForeground(PAPER);
         head.add(reset);
         add(head,BorderLayout.NORTH);
@@ -86,7 +87,8 @@ public final class OfflinePreview extends JPanel
         reset.addActionListener(e -> load());
         layout.addActionListener(e -> sidebar.style((PanelStyle) layout.getSelectedItem()));
         automatic.addActionListener(e -> tick("Board preference updated."));
-        risk.addActionListener(e -> tick("Wilderness task preference updated."));
+        missing.addActionListener(e -> tick("Changed visibility of completed goals."));
+        blocked.addActionListener(e -> tick("Wilderness task preference updated."));
         capes.addActionListener(e -> tick("Optional cape tasks only appear in Grandmaster."));
         advance.addActionListener(e ->
         {
@@ -105,10 +107,10 @@ public final class OfflinePreview extends JPanel
         int i=stage.getSelectedIndex();
         options.pin(null);
         sidebar.present(null,"Loading sample");
-        player = i==8 ? Fixtures.max() : Fixtures.sample(i==9 ? 5 : i==7 ? 1 : i+1);
+        player = i==8 ? Fixtures.max() : Fixtures.sample(i==9 ? 5 : i==7 ? 1 : i+1, !blocked.isSelected());
         if (i==7)
         {
-            player = Fixtures.sample(2);
+            player = Fixtures.sample(2, !blocked.isSelected());
             player.logged.remove(9007);
             for (net.runelite.api.Quest q : net.runelite.api.Quest.values()) player.totals.put("quest:"+q.name(),1);
         }
@@ -143,13 +145,13 @@ public final class OfflinePreview extends JPanel
 
     private void tick(String text)
     {
-        player.risk=risk.isSelected();
+        player.risk=!blocked.isSelected();
         board.capes=capes.isSelected();
         board.autoFill=automatic.isSelected();
         int previous=player.tier;
         board.refreshCatalog();
         java.util.List<Goal> done=board.tick(player,System.currentTimeMillis());
-        TrackerView next=new TrackerView(player,board);
+        TrackerView next=new TrackerView(player,board,missing.isSelected());
         sidebar.present(next,null);
         guide.present(next);
         options.present(next);
@@ -283,7 +285,8 @@ public final class OfflinePreview extends JPanel
                 System.out.println("Offline panel passed. All seven tiers, roll, simulated credit, promotion and final capes.");
                 return;
             }
-            JFrame frame=new JFrame(TrackerPanel.DISPLAY_NAME+" 5.1.2  /  Offline test character");
+            JFrame frame=new JFrame(TrackerPanel.DISPLAY_NAME+" 5.1.3  /  Offline test character");
+            frame.setIconImage(TrackerArt.emblem(32));
             frame.setDefaultCloseOperation(WindowConstants.EXIT_ON_CLOSE);
             frame.setContentPane(preview);
             frame.setMinimumSize(new Dimension(1180,570));

@@ -73,41 +73,42 @@ final class TrackerArt
             new int[]{y-r, y-a, y, y+a, y+r, y+a, y, y-a}, 8);
     }
 
-    // An original pixel-art task die, with three pips on the front.
-    static BufferedImage die(int size)
+    // An original rolled quest scroll with a green check. Draw at integer
+    // boundaries so the small toolbar icon retains its outline on dark themes.
+    static BufferedImage emblem(int size)
     {
         String[] pixels = {
-            "       yy       ",
-            "     yywwyy     ",
-            "   yywwwwwwyy   ",
-            " yywwwwoowwwwyy ",
-            "ywwwwwoooowwwwwy",
-            "gyywwwwoowwwwyyo",
-            "gyyyywwwwwwyyooo",
-            "gybbbyywwyyooobo",
-            "gybbyyyggyoobbbo",
-            "gyyybbyggyoooboo",
-            "gyyybbyggyoooooo",
-            " gyyyyyggybbooo ",
-            "   gyybggybbo   ",
-            "     gbggyo     ",
-            "       gg       "
+            "   ###########    ",
+            "  #LLLLLLLWWLL#   ",
+            " #LWWWWWWWLLLGS#  ",
+            " #GGGGGGGGG#S#S#  ",
+            "  #SGGGGGGG#S##   ",
+            "   #LWWWWWLG#     ",
+            "   #LSDDDWLG#  ## ",
+            "   #LWWWWWLG# #vg#",
+            "   #LSDWL##G##vgg#",
+            "   #LWWL#vg##vgg# ",
+            "   #LWL#vvgSvgg#  ",
+            "   #LLLG#vgggg#   ",
+            "  #######G#gg#    ",
+            " #LWWWWWW#G##     ",
+            " #GLLLLLG#SG#     ",
+            " #SGGGGGS#GS#     ",
+            "  #SSSSSSSS#      ",
+            "   ########       "
         };
+        int[] colors = {0, 0xff211913, 0xff805022, 0xffcf903e, 0xffffcc67, 0xffffe6a6,
+            0xff896534, 0xffb2ff85, 0xff49c864};
         BufferedImage img = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
-        Graphics2D g = img.createGraphics();
-        Color[] colors = {INK, INK, new Color(0xd6751f), GOLD, new Color(0xffd15d), new Color(0xfff1ae)};
-        for (int y = 0; y < pixels.length; y++)
+        for (int y = 0; y < size; y++)
         {
-            for (int x = 0; x < pixels[y].length(); x++)
+            String row = pixels[(2*y + 1) * pixels.length / (2*size)];
+            for (int x = 0; x < size; x++)
             {
-                int code = " bogyw".indexOf(pixels[y].charAt(x));
-                if (code <= 0) continue;
-                g.setColor(colors[code]);
-                int x0 = x * size / 16, y0 = y * size / 16;
-                g.fillRect(x0, y0, (x+1)*size/16 - x0, (y+1)*size/16 - y0);
+                char c = row.charAt((2*x + 1) * pixels.length / (2*size));
+                img.setRGB(x, y, colors[" #SGLWDvg".indexOf(c)]);
             }
         }
-        g.dispose();
         return img;
     }
 

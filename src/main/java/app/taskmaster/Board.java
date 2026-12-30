@@ -48,6 +48,9 @@ final class Board
         int completed;
         List<Assignment> active = new ArrayList<>();
         List<Assignment> parked = new ArrayList<>();
+        // Separate from members' objectives parked on a free world. Old v2
+        // profiles deserialize without this field and start with an empty list.
+        List<Assignment> disabled = new ArrayList<>();
         Map<String, List<String>> pending = new HashMap<>();
         List<Finish> history = new ArrayList<>();
         Map<String, Integer> counts = new LinkedHashMap<>();
@@ -59,6 +62,8 @@ final class Board
                 && (version == 1 || version == 2) && completed >= 0 && active != null && active.size() <= SIZE
                 && active.stream().allMatch(a -> a != null && a.valid())
                 && parked != null && parked.size() <= SIZE && parked.stream().allMatch(a -> a != null && a.valid())
+                && disabled != null && disabled.size() <= 2 * SIZE
+                && disabled.stream().allMatch(a -> a != null && a.valid())
                 && pending != null && pending.size() <= SIZE
                 && pending.values().stream().allMatch(ids -> ids != null && ids.size() <= 16
                     && ids.stream().allMatch(id -> id != null && id.length() <= 100))
@@ -74,7 +79,7 @@ final class Board
             // A single event must never award two copies of a restored assignment.
             Set<String> keys = new HashSet<>();
             Set<String> ids = new HashSet<>();
-            for (List<Assignment> assignments : List.of(active, parked))
+            for (List<Assignment> assignments : List.of(active, parked, disabled))
             {
                 for (Assignment a : assignments)
                 {
@@ -117,6 +122,7 @@ final class Board
             // Preserve the history and collection cache, then draw from the new rules.
             save.active.clear();
             save.parked.clear();
+            save.disabled.clear();
             save.pending.clear();
             save.version = 2;
             dirty = true;
@@ -202,9 +208,7 @@ final class Board
                 if (!a.goal.key.startsWith("log:") && !a.goal.key.startsWith("item:")) continue;
                 int now = a.reading(s);
                 if (now < 0 || now == a.previous) continue;
-                a.progress = Math.min(a.progress, now);
-                a.start = now - a.progress;
-                a.previous = now;
+                a.rebase(now);
                 dirty = true;
             }
         }
@@ -219,7 +223,8 @@ final class Board
     {
         if (g.category.equals("Pets") && g.tier == 3 && save.mediumPetRolled) return false;
         return save.active.stream().noneMatch(a -> overlap(a.goal, g))
-            && save.parked.stream().noneMatch(a -> overlap(a.goal, g));
+            && save.parked.stream().noneMatch(a -> overlap(a.goal, g))
+            && save.disabled.stream().noneMatch(a -> a.goal.key.equals(g.key));
     }
 
     private static boolean overlap(Goal a, Goal b)
@@ -239,6 +244,43 @@ final class Board
         return a.key.startsWith("quest:RECIPE_FOR_DISASTER") && b.key.startsWith("quest:RECIPE_FOR_DISASTER");
     }
 
+    private void applySafety(Snapshot s)
+    {
+        // Suspend before observing counters, including on login or a world
+        // change. Never discard a real assignment just for changing a setting.
+        if (s.filter != null)
+        {
+            for (List<Assignment> assignments : List.of(save.active, save.parked))
+            {
+                for (Assignment a : new ArrayList<>(assignments))
+                {
+                    if (!s.filter.excludes(s, a.goal.key)) continue;
+                    save.disabled.add(a);
+                    assignments.remove(a);
+                    dirty = true;
+                }
+            }
+        }
+        if (!s.members || save.disabled.isEmpty()) return;
+        for (Assignment a : new ArrayList<>(save.disabled))
+        {
+            if (save.active.size() == SIZE) break;
+            if (s.filter != null && s.filter.excludes(s, a.goal.key)) continue;
+            // A safe replacement might track the same drop or quest points.
+            // Wait for it to finish rather than credit the same event twice.
+            if (save.active.stream().anyMatch(other -> overlap(a.goal, other.goal))
+                || save.parked.stream().anyMatch(other -> overlap(a.goal, other.goal))) continue;
+            int now = a.reading(s);
+            if (now < 0) continue;
+            // A quest or shared drop may already have advanced another goal
+            // during the pause. Resume from today's reading, never backfill.
+            a.rebase(now);
+            save.disabled.remove(a);
+            save.active.add(a);
+            dirty = true;
+        }
+    }
+
     List<Goal> tick(Snapshot s, long time)
     {
         finished.clear();
@@ -249,6 +291,7 @@ final class Board
         }
         else if (save.lms >= 0) s.totals.put("kc:lms", save.lms);
         save.clears.forEach((k,v) -> s.totals.merge(k, v, Math::max));
+        if ((s.filter == null) != s.risk) catalogDirty = true;
         if (catalogDirty) s.rank();
         if (s.logged == null && !QuestRoutes.onIsland(s))
         {
@@ -257,6 +300,7 @@ final class Board
             requested = false;
             return finished;
         }
+        if (catalogDirty) applySafety(s);
         if (s.members && !save.parked.isEmpty())
         {
             dirty |= save.active.removeIf(a -> a.temporary && a.progress == 0 && a.reading(s) <= a.start);
@@ -269,8 +313,9 @@ final class Board
         for (Assignment a : new ArrayList<>(save.active))
         {
             int last = a.previous;
+            boolean restricted = a.restricted;
             boolean moved = a.observe(s, save.pending.getOrDefault(a.goal.key, List.of()));
-            dirty |= moved || last != a.previous;
+            dirty |= moved || last != a.previous || restricted != a.restricted;
             if (a.capeTarget > 0)
             {
                 int now = s.value(a.goal.key);
@@ -327,6 +372,12 @@ final class Board
             dirty = catalogDirty = true;
             requested = false;
             return finished;
+        }
+        if (s.members && !save.disabled.isEmpty() && save.active.size() < SIZE)
+        {
+            int before = save.active.size();
+            applySafety(s);
+            if (save.active.size() != before) catalogDirty = true;
         }
         while ((requested || autoFill) && save.active.size() < SIZE)
         {

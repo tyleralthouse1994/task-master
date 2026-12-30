@@ -19,6 +19,7 @@ final class Snapshot
     int combat;
     boolean members;
     boolean risk;
+    Wilderness filter;
     int tier = 1;
     String name = "";
     boolean complete;
@@ -38,6 +39,7 @@ final class Snapshot
     void rank()
     {
         // No speculative demotion/roll while a character's log is unavailable.
+        filter = Wilderness.forPlayer(this);
         synced = logged != null;
         complete = false;
         for (int i = 1; i <= 7; i++) ranks[i] = new Progress(this, i);

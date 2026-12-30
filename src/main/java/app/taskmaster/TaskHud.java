@@ -11,7 +11,9 @@ import java.util.List;
 final class TaskHud
 {
     static final int MAX_WIDTH=292;
-    static final int MAX_HEIGHT=72*Board.SIZE+14;
+    private static final int FRAME_PAD=22;
+    private static final int LARGE_DIARY_ROW=64;
+    static final int MAX_HEIGHT=LARGE_DIARY_ROW*Board.SIZE+2*FRAME_PAD;
 
     static List<TrackerView.Card> choose(TrackerView view,OverlayMode mode,String pinned)
     {
@@ -40,10 +42,7 @@ final class TaskHud
             while (end>0 && g.getFontMetrics().stringWidth(label.substring(0,end)+"...")>max) end--;
             label=label.substring(0,end)+"...";
         }
-        g.setColor(Color.BLACK);
-        g.drawString(label,x+1,y+1);
-        g.setColor(color);
-        g.drawString(label,x,y);
+        SidebarCanvas.label(g,label,x,y,color,g.getFont());
     }
 
     static Dimension paint(Graphics2D original,TrackerView view,DisplayStyle style,OverlayMode mode,
@@ -54,8 +53,8 @@ final class TaskHud
         Graphics2D g=(Graphics2D)original.create();
         boolean diary=style==DisplayStyle.DIARY, compact=style==DisplayStyle.DASHBOARD;
         int width=larger ? MAX_WIDTH : 239;
-        int height=(diary ? 66 : compact ? 35 : 50)+(larger ? 6 : 0);
-        int pad=diary ? 7 : 1;
+        int height=diary ? (larger ? LARGE_DIARY_ROW : 56) : (compact ? 36 : 50)+(larger ? 5 : 0);
+        int pad=diary ? FRAME_PAD : 1;
         int total=rows.size()*height+pad*2;
         Graphics2D bg=(Graphics2D)g.create();
         float alpha=Math.max(10,Math.min(100,opacity))/100f;
@@ -79,8 +78,8 @@ final class TaskHud
             }
         }
         bg.dispose();
-        int size=larger?19:16;
-        int x=diary?11:6, start=x+40;
+        int size=larger?18:16;
+        int x=diary?FRAME_PAD:7, start=x+38;
         for (int i=0;i<rows.size();i++)
         {
             TrackerView.Card row=rows.get(i);
@@ -91,23 +90,24 @@ final class TaskHud
                 g.drawLine(x,top,width-x-1,top);
             }
             BufferedImage icon=ThemeArt.icon(row.goal);
-            int line=top+(compact?height/2:diary?21:18);
-            if (icon!=null) g.drawImage(icon,x+(36-icon.getWidth())/2,line-icon.getHeight()/2,null);
+            int center=top+(compact ? height : height-14)/2;
+            SidebarCanvas.fitImage(g,icon,x+16,center,compact?30:32);
             String count=Catalog.num(row.progress)+" / "+Catalog.num(row.goal.amount);
-            g.setFont(ThemeArt.font(size,!compact));
+            g.setFont(ThemeArt.font(size,!compact,larger));
             int right=width-x-4;
             if (diary)
             {
-                text(g,shortTitle(row.goal),start,line-1,new Color(0xff981f),right-start);
-                g.setFont(ThemeArt.font(size,false));
-                text(g,row.counter,start,line+size,Color.WHITE,right-start);
-                ThemeArt.meter(g,x,top+height-18,width-2*x,12,row.fraction,false);
+                int offset=larger ? 11 : 9;
+                text(g,shortTitle(row.goal),start,center-offset,SidebarCanvas.ORANGE,right-start);
+                g.setFont(ThemeArt.font(size,false,larger));
+                text(g,row.counter,start,center+offset,Color.WHITE,right-start);
+                ThemeArt.meter(g,x,top+height-14,width-2*x,10,row.fraction,false);
             }
             else
             {
-                int left=right-g.getFontMetrics().stringWidth(count);
-                text(g,shortTitle(row.goal),start,line+5,Color.WHITE,left-start-6);
-                text(g,count,left,line+5,Color.YELLOW,right-left);
+                int left=Math.max(start+30,right-g.getFontMetrics().stringWidth(count));
+                text(g,shortTitle(row.goal),start,center,Color.WHITE,left-start-6);
+                text(g,count,left,center,Color.YELLOW,right-left);
                 if (!compact) ThemeArt.meter(g,x,top+height-13,width-2*x,8,row.fraction,false);
             }
         }

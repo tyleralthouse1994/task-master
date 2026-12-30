@@ -1,8 +1,8 @@
 # OSRS task progression
 
-**Design decisions · 28 December 2026**
+**Task Master 5.1.3**
 
-RuneLite plugin specification for seven progression tiers. The tables describe the requirements to **finish** each tier. Grandmaster is the final tier.
+RuneLite plugin specification for seven progression tiers. The tables describe the requirements to **finish** each tier. Grandmaster is the final tier. The tables show cumulative targets with the full catalog enabled. In the progression window each tier displays only the targets it introduces or increases. With **Block Wilderness and dangerous PvP** checked, the plugin excludes dangerous requirements and their inaccessible prerequisites from its targets. The account’s actual progression remains unchanged.
 
 ## Minigame eligibility
 

@@ -9,10 +9,15 @@ final class Fixtures
 {
     static Snapshot sample(int tier)
     {
+        return sample(tier, true);
+    }
+
+    static Snapshot sample(int tier, boolean allowDanger)
+    {
         Snapshot s = new Snapshot();
         s.name = "Oakleaf";
         s.members = true;
-        s.risk = true;
+        s.risk = allowDanger;
         s.logged = new LinkedHashSet<>();
         s.total = new int[]{0,87,354,802,1352,1832,2211,2340}[tier];
         s.combat = new int[]{0,13,38,65,88,112,123,126}[tier];
@@ -56,7 +61,7 @@ final class Fixtures
         // tier fixtures exactly the previous tier's matched set of distinct rewards.
         if (tier > 1)
         {
-            s.logged.addAll(new Page.Allocation(Page.ELIGIBLE, tier-1).used.keySet());
+            s.logged.addAll(new Page.Allocation(Page.ELIGIBLE, tier-1, Wilderness.forPlayer(s)).used.keySet());
         }
         s.totals.put("collection",s.logged.size());
         s.rank();
@@ -88,9 +93,9 @@ final class Fixtures
         if (key.startsWith("log:"))
         {
             Page p = Page.OWNER.get(key);
-            for (Integer id : Page.POOLS.get(key))
+            for (Integer id : s.ranks[s.tier].allocation.pool(key))
             {
-                if (s.tier == 7 && !p.finalIds.contains(id)) continue;
+                if (s.tier == 7 && !s.ranks[s.tier].allocation.ids(p).contains(id)) continue;
                 if (s.logged.add(id)) break;
             }
         }

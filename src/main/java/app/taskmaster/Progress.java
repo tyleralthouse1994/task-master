@@ -43,17 +43,17 @@ final class Progress
         if (tier > 1)
         {
             add("Character", "Diaries through " + Snapshot.TIERS[Math.min(tier,5)],
-                Milestones.diaryCount(s, tier), Milestones.diaryTarget(tier));
-            add("Character", "Combat Achievement points", s.value("ca:points"), Milestones.caTarget(s, tier));
+                Milestones.diaryCount(s, tier), Milestones.diaryTarget(s, tier));
+            add("Character", "Combat Achievement points", s.value("ca:points"), Milestones.requiredPoints(s, tier));
         }
-        allocation = new Page.Allocation(s.logged, tier);
+        allocation = new Page.Allocation(s.logged, tier, s.filter);
         slots = s.logged == null ? -1 : allocation.used.size();
         required = allocation.required;
         for (Page p : Page.ALL)
         {
-            if (p.targets[tier] == 0) continue;
+            if (allocation.target(p) == 0) continue;
             add(p.category, p.name + (p.category.equals("Clues") ? " clues" : ""),
-                s.logged == null ? -1 : allocation.credit.get(p), p.targets[tier]);
+                s.logged == null ? -1 : allocation.credit.get(p), allocation.target(p));
         }
     }
 

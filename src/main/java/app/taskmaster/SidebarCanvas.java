@@ -1,5 +1,6 @@
 package app.taskmaster;
 
+import java.awt.AlphaComposite;
 import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Font;
@@ -38,6 +39,7 @@ final class SidebarCanvas
     int height;
     private int lower = -1;
     private int afterCards;
+    private int tierTop = -1;
     private Consumer<Graphics2D> hintLayer;
 
     SidebarCanvas(int width, DisplayStyle style, PanelStyle layout, boolean larger)
@@ -46,8 +48,8 @@ final class SidebarCanvas
         this.style = style;
         this.layout = layout;
         dark = style == DisplayStyle.DASHBOARD;
-        normal = ThemeArt.font(larger ? 18 : 16, false);
-        bold = ThemeArt.font(larger ? 18 : 16, true);
+        normal = ThemeArt.font(larger ? 18 : 16, false, larger);
+        bold = ThemeArt.font(larger ? 18 : 16, true, larger);
         line = larger ? 22 : 18;
     }
 
@@ -56,9 +58,19 @@ final class SidebarCanvas
         if (icon != null) g.drawImage(icon, cx - icon.getWidth() / 2, cy - icon.getHeight() / 2, null);
     }
 
+    /** Item images and game sprites have different native sizes. Never stretch them into the text. */
+    static void fitImage(Graphics2D g, BufferedImage icon, int cx, int cy, int size)
+    {
+        if (icon == null) return;
+        double scale = Math.min(1.0, (double) size / Math.max(icon.getWidth(), icon.getHeight()));
+        int w = (int) Math.round(icon.getWidth() * scale);
+        int h = (int) Math.round(icon.getHeight() * scale);
+        g.drawImage(icon, cx - w / 2, cy - h / 2, w, h, null);
+    }
+
     static void label(Graphics2D g, String s, int x, int cy, Color c, Font f)
     {
-        if (f.getSize() == 18 || f.getSize() == 22)
+        if (Font.SANS_SERIF.equals(f.getName()))
             g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
         g.setFont(f);
         int y = cy + (g.getFontMetrics().getAscent() - g.getFontMetrics().getDescent()) / 2;
@@ -162,52 +174,67 @@ final class SidebarCanvas
         height += h;
     }
 
-    private void account(TrackerView v, Progress p)
+    String tierHint(int x, int y)
     {
-        int cy = height + 17;
-        if (dark)
+        int cell = (width - 4) / 7;
+        if (tierTop < 0 || y < tierTop || y > tierTop + Math.min(24, cell - 3) + 5) return null;
+        int rank = 4 + Math.floorDiv(x - width / 2 + cell / 2, cell);
+        return rank < 1 || rank > 7 ? null : TIERS[rank];
+    }
+
+    private void tierStrip(int current)
+    {
+        tierTop = height;
+        int y = height;
+        int cell = (width - 4) / 7;
+        int size = Math.min(24, cell - 3);
+        layers.add(g ->
         {
-            layers.add(g -> image(g, ThemeArt.icon("Character", "Total level"), 14, cy - 6));
-            pair(v.name, TIERS[v.tier] + " tier", 32, 2, Color.WHITE, bold);
-            height += 10;
-            int start = height, index = layers.size();
-            height += 9;
-            String title = v.tier < 7 ? "Road to " + TIERS[v.tier + 1] : "Grandmaster";
-            pair(title, ratio(p.met, p.checks.size()), 9, 9, ORANGE, bold);
-            height += 6;
-            meter(9, 6, (double) p.met / p.checks.size(), null);
-            height += 6;
-            Progress.Check total = p.checks.get(0);
-            pair(v.tier < 7 ? "Total level" : "Maxed skills", total.text(), 9, 9, MUTED, normal);
-            height += 9;
-            panel(index, start, false);
+            Graphics2D icons = (Graphics2D) g.create();
+            for (int i = 1; i <= 7; i++)
+            {
+                int cx = width / 2 + (i - 4) * cell;
+                if (i == current + 1) icons.setComposite(AlphaComposite.SrcOver.derive(0.4f));
+                fitImage(icons, i == 1 ? ThemeArt.item(11849) : ThemeArt.sprite(3391 + i),
+                    cx, y + size / 2, size);
+                icons.setColor(i < current ? GREEN : i == current ? ORANGE : MUTED);
+                icons.fillRect(cx - size / 2, y + size + 2, size, i == current ? 3 : 1);
+            }
+            icons.dispose();
+        });
+        height += size + 9;
+    }
+
+    private void account(TrackerView v, Progress p, List<Progress.Check> checks)
+    {
+        int met = 0;
+        for (Progress.Check check : checks) if (check.met()) met++;
+        double fraction = (double) met / checks.size();
+        pair(v.name, 100 * met / checks.size() + "%", 3, 3, dark ? Color.WHITE : YELLOW, bold);
+        height += 5;
+        tierStrip(v.tier);
+        String count = ratio(met, checks.size());
+        if (span(TIERS[v.tier], bold) + span(count, normal) + 11 > width) count = count.replace(" ", "");
+        pair(TIERS[v.tier], count, 3, 3, ORANGE, bold);
+        height += 4;
+        meter(3, dark ? 6 : 9, fraction, null);
+        height += 4;
+        if (style == DisplayStyle.DIARY)
+        {
+            pair("Level " + v.combat, num(v.total) + " total", 3, 3, TAN, normal);
+        }
+        else if (style == DisplayStyle.COLLECTION_LOG)
+        {
+            if (!v.hideCompleted || p.slots < p.required)
+                pair("Log slots", ratio(p.slots, p.required), 3, 3, TAN, normal);
         }
         else
         {
-            layers.add(g -> image(g, v.tier == 1 ? ThemeArt.item(11849)
-                : ThemeArt.sprite(3391 + v.tier), 18, cy));
-            if (style == DisplayStyle.DIARY)
-            {
-                pair(v.name, TIERS[v.tier], 42, 4, YELLOW, bold);
-                pair("Level " + v.combat, num(v.total) + " total", 42, 4, Color.WHITE, normal);
-                height += 7;
-                String label = ratio(p.met, p.checks.size());
-                if (span(label + " requirements", normal) < width - 16) label += " requirements";
-                meter(4, line + 4, (double) p.met / p.checks.size(), label);
-            }
-            else
-            {
-                String title = TIERS[v.tier];
-                String count = ratio(p.slots, p.required);
-                if (span(title + " collection", bold) + span(count, normal) <= width - 53) title += " collection";
-                pair(title, count, 41, 2, ORANGE, bold);
-                int y = height + 4;
-                layers.add(g -> ThemeArt.meter(g, 41, y, width - 43, 9,
-                    (double) Math.max(0, p.slots) / Math.max(1, p.required), false));
-                height += 16;
-            }
+            Progress.Check total = checks.get(0);
+            if (!v.hideCompleted || !total.met())
+                pair(v.tier < 7 ? "Total level" : "Maxed skills", total.text(), 3, 3, MUTED, normal);
         }
-        height += 12;
+        height += 9;
     }
 
     private void ring(int cx, int cy, double fraction)
@@ -218,23 +245,23 @@ final class SidebarCanvas
             t.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             t.setStroke(new BasicStroke(3f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
             t.setColor(new Color(0x716a60));
-            t.drawOval(cx - 23, cy - 23, 46, 46);
+            t.drawOval(cx - 19, cy - 19, 38, 38);
             t.setColor(GREEN);
-            t.drawArc(cx - 23, cy - 23, 46, 46, 90, -(int) Math.round(fraction * 360));
+            t.drawArc(cx - 19, cy - 19, 38, 38, 90, -(int) Math.round(fraction * 360));
             t.dispose();
         });
     }
 
     private void logDetail(TrackerView v, Page page, Goal goal, List<Integer> earned)
     {
-        Set<Integer> pool = Page.POOLS.get(goal.key);
+        Set<Integer> pool = v.ranks[v.tier].allocation.pool(goal.key);
         if (pool == null || !v.logSynced) return;
         int count = LogGoals.count(v.logged, pool);
         if (page.category.equals("Clues") || page.category.equals("Pets") || page.category.equals("Jars")
             || pool.size() == 1 || count == pool.size())
         {
             pair("Slots logged", ratio(count, pool.size()), 10, 10, TAN, normal);
-            if (!earned.isEmpty())
+            if (!v.hideCompleted && !earned.isEmpty())
             {
                 int y = height + 20;
                 int cap = Math.max(1, (width - 24 - span("This roll", normal)) / 36);
@@ -253,7 +280,7 @@ final class SidebarCanvas
         for (int id : pool) if (!v.logged.contains(id) && (v.tier != 7 || page.finalIds.contains(id))) ids.add(id);
         if (ids.isEmpty()) return;
         String caption = ids.size() == 1 ? "Missing reward"
-            : ids.size() <= 3 ? "Any one of these drops" : "Missing examples";
+            : ids.size() <= 3 ? "Any of these" : "Missing items";
         centered(caption, height + line / 2, TAN);
         height += line + 4;
         int n = Math.min(3, ids.size()), cy = height + 19;
@@ -282,34 +309,36 @@ final class SidebarCanvas
     }
 
     private void task(TrackerView v, Progress p, TrackerView.Card card, boolean first,
-        boolean pinned, boolean expanded, List<Integer> earned, JButton action, JButton inspect, JButton pin)
+        boolean pinned, boolean expanded, List<Integer> earned, JButton action, JButton inspect, JButton pin, JButton wiki)
     {
         Goal goal = card.goal;
         boolean rings = layout == PanelStyle.RINGS;
         boolean details = expanded || (layout == PanelStyle.FOCUS && first);
         Page page = Page.OWNER.get(goal.key);
         int top = height, index = layers.size();
-        height += 10;
+        height += 8;
         if (pinned)
         {
             text("Pinned", 11, height + line / 2, YELLOW, bold);
             height += line + 3;
         }
         int header = height;
-        taskHeader(goal, page, card, rings ? 67 : 50);
-        height = Math.max(height, header + (rings ? 50 : 34));
+        taskHeader(goal, page, card, rings ? 55 : 46);
+        height = Math.max(height, header + (rings ? 42 : 34));
         int cy = (height + header) / 2;
-        if (rings) ring(33, cy, card.fraction);
-        layers.add(g -> image(g, ThemeArt.icon(goal), rings ? 33 : 27, cy));
+        if (rings) ring(30, cy, card.fraction);
+        layers.add(g -> fitImage(g, ThemeArt.icon(goal), rings ? 30 : 25, cy, rings ? 28 : 32));
+        boolean caption = !rings && !dark && span(card.counter, normal) <= width - 28;
         if (!rings)
         {
-            height += 7;
-            meter(10, dark ? 6 : line + 4, card.fraction, dark ? null : ratio(card.progress, goal.amount));
+            height += 5;
+            meter(10, dark ? 6 : line + 2, card.fraction,
+                dark ? null : caption ? card.counter : ratio(card.progress, goal.amount));
         }
-        if (page != null && style == DisplayStyle.DIARY && page.targets[v.tier] > 0)
+        if (page != null && style == DisplayStyle.DIARY && p.allocation.target(page) > 0)
         {
             height += 7;
-            pair(TIERS[v.tier] + " target", ratio(p.allocation.credit.getOrDefault(page, 0), page.targets[v.tier]),
+            pair(TIERS[v.tier] + " target", ratio(p.allocation.credit.getOrDefault(page, 0), p.allocation.target(page)),
                 10, 10, TAN, normal);
         }
         else if (page != null && style == DisplayStyle.COLLECTION_LOG)
@@ -321,8 +350,11 @@ final class SidebarCanvas
         {
             height += 7;
             note(goal.detail, 10, 10, dark ? MUTED : TAN, normal);
-            height += 4;
-            note(card.counter, 10, 10, GREEN, normal);
+            if (!caption)
+            {
+                height += 4;
+                note(card.counter, 10, 10, GREEN, normal);
+            }
         }
         height += 10;
         action.setBounds(0, top, width, height - top);
@@ -331,25 +363,33 @@ final class SidebarCanvas
             + (pinned ? ", pinned" : "") + (expanded ? ", hide details" : ", show details"));
         if (expanded)
         {
-            int w = (width - 24) / 2;
+            int w = (width - 24) * 3 / 10;
             pin.setText(pinned ? "Unpin" : "Pin");
-            pin.setBounds(9, height, w, 33);
-            inspect.setBounds(14 + w, height, w, 33);
+            pin.setBounds(8, height, w, 31);
+            inspect.setBounds(12 + w, height, width - 24 - 2 * w, 31);
+            wiki.setBounds(width - 8 - w, height, w, 31);
             pin.setVisible(true);
             inspect.setVisible(true);
-            height += 42;
+            wiki.setVisible(true);
+            height += 39;
         }
         panel(index, top, pinned);
         height += style == DisplayStyle.DIARY ? 11 : 7;
     }
 
-    private void character(Progress p)
+    private void character(List<Progress.Check> checks, boolean hideCompleted)
     {
-        text("Character", 2, height + line / 2, ORANGE, bold);
-        height += line + 4;
-        for (Progress.Check check : p.checks)
+        boolean heading = false;
+        for (Progress.Check check : checks)
         {
-            if (!check.category.equals("Character") || check == p.checks.get(0)) continue;
+            if (!check.category.equals("Character") || check == checks.get(0)) continue;
+            if (hideCompleted && check.met()) continue;
+            if (!heading)
+            {
+                text("Character", 2, height + line / 2, ORANGE, bold);
+                height += line + 4;
+                heading = true;
+            }
             int top = height;
             String title = check.title;
             if (title.startsWith("Diaries")) title = "Diaries";
@@ -359,7 +399,7 @@ final class SidebarCanvas
             int size = 36;
             if (span(title, normal) + span(check.text(), normal) + margin + 8 > width) size = 2 * line + 5;
             int cy = top + size / 2;
-            layers.add(g -> image(g, ThemeArt.icon(check.category, check.title), 18, cy));
+            layers.add(g -> fitImage(g, ThemeArt.icon(check.category, check.title), 18, cy, 32));
             height += (size > 36 ? 2 : (size - line) / 2);
             pair(title, check.text(), margin, 2, check.met() ? GREEN : Color.WHITE, normal);
             height = Math.max(height, top + size);
@@ -367,15 +407,13 @@ final class SidebarCanvas
         }
     }
 
-    private void categories(TrackerView v, Progress p)
+    private void categories(TrackerView v, List<Progress.Check> checks)
     {
-        note(TIERS[v.tier] + " requirements", 1, 1, ORANGE, bold);
-        height += 4;
         int rows = 0;
-        for (String name : List.of("Clues", "Bosses", "Minigames", "Miscellaneous"))
+        for (String name : List.of("Clues", "Bosses", "Minigames", "Miscellaneous", "Raids", "Pets", "Jars"))
         {
             int met = 0, total = 0;
-            for (Progress.Check check : p.checks)
+            for (Progress.Check check : checks)
             {
                 if (name.equals(check.category))
                 {
@@ -383,15 +421,22 @@ final class SidebarCanvas
                     if (check.met()) met++;
                 }
             }
-            if (total == 0) continue;
-            int cy = height + 15;
+            if (total == 0 || (v.hideCompleted && met == total)) continue;
+            if (rows == 0)
+            {
+                String title = TIERS[v.tier] + " requirements";
+                note(span(title, bold) > width - 4 ? "Requirements" : title, 2, 2, ORANGE, bold);
+                height += 4;
+            }
+            int top = height;
+            height += (30 - line) / 2;
+            pair(name.equals("Miscellaneous") ? "Other" : name, ratio(met, total), 33, 3,
+                met == total ? GREEN : Color.WHITE, normal);
+            height += (30 - line) / 2;
+            int cy = (top + height) / 2;
             int id = name.equals("Clues") ? 5853 : name.equals("Bosses") ? 3399
-                : name.equals("Minigames") ? 1054 : 6390;
-            layers.add(g -> image(g, ThemeArt.sprite(id), 14, cy));
-            text(name.equals("Miscellaneous") ? "Other" : name, 33, cy, met == total ? GREEN : Color.WHITE, normal);
-            String n = ratio(met, total);
-            text(n, width - 2 - span(n, normal), cy, Color.WHITE, normal);
-            height += 30;
+                : name.equals("Minigames") ? 1054 : name.equals("Miscellaneous") ? 6390 : 0;
+            layers.add(g -> fitImage(g, id > 0 ? ThemeArt.sprite(id) : ThemeArt.icon(name, name), 16, cy, 26));
             if (++rows == 3) break;
             divider();
         }
@@ -399,13 +444,13 @@ final class SidebarCanvas
 
     private void finish(TrackerView v)
     {
-        if (!v.history.isEmpty())
+        if (!v.hideCompleted && !v.history.isEmpty())
         {
             Board.Finish last = v.history.get(0);
             text("Last completed", 2, height + line / 2, ORANGE, bold);
             height += line + 6;
             int y = height;
-            layers.add(g -> image(g, ThemeArt.icon(last.category, last.title), 18, y + 16));
+            layers.add(g -> fitImage(g, ThemeArt.icon(last.category, last.title), 18, y + 16, 32));
             note(last.title, 41, 3, GREEN, normal);
             height = Math.max(height, y + 34) + 8;
             divider();
@@ -425,12 +470,13 @@ final class SidebarCanvas
     }
 
     void compose(TrackerView v, String status, String pinned, String expanded,
-        Map<String, List<Integer>> observed, JButton roll, JButton[] cards, JButton inspect, JButton pin)
+        Map<String, List<Integer>> observed, JButton roll, JButton[] cards, JButton inspect, JButton pin, JButton wiki)
     {
         try
         {
             inspect.setVisible(false);
             pin.setVisible(false);
+            wiki.setVisible(false);
             for (int i = 0; i < cards.length; i++)
                 if (v == null || i >= v.active.size()) cards[i].setVisible(false);
             height = 6;
@@ -440,9 +486,10 @@ final class SidebarCanvas
                 return;
             }
             Progress p = v.ranks[v.tier];
+            List<Progress.Check> checks = v.tierChecks(v.tier);
             if (v.logSynced)
             {
-                account(v, p);
+                account(v, p, checks);
             }
             else if (v.active.isEmpty() && !v.canRoll)
             {
@@ -470,7 +517,7 @@ final class SidebarCanvas
             {
                 TrackerView.Card c = v.active.get(i);
                 task(v, p, c, i == 0, c.goal.id.equals(pinned), c.goal.id.equals(expanded),
-                    observed.getOrDefault(c.goal.id, List.of()), cards[i], inspect, pin);
+                    observed.getOrDefault(c.goal.id, List.of()), cards[i], inspect, pin, wiki);
             }
             if (v.canRoll)
             {
@@ -488,11 +535,11 @@ final class SidebarCanvas
             }
             if (!v.complete && v.logSynced && style == DisplayStyle.COLLECTION_LOG)
             {
-                categories(v, p);
+                categories(v, checks);
             }
             else
             {
-                if (!v.complete && v.logSynced && dark) character(p);
+                if (!v.complete && v.logSynced && dark) character(checks, v.hideCompleted);
                 else finish(v);
                 height += 10;
                 pair("Tasks completed", num(v.completed), 2, 2, Color.WHITE, normal);
@@ -501,7 +548,7 @@ final class SidebarCanvas
         }
         finally
         {
-            String hint = "Click a task for details or to pin.";
+            String hint = "Click a task for details.";
             if (lower >= 0 && span(hint, normal) <= width)
             {
                 int y = afterCards + line / 2;

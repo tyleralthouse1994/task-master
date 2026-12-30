@@ -6,12 +6,15 @@ A RuneLite task roller for Old School RuneScape. Roll one task at a time and wor
 
 ## Play
 
-1. Open the die icon after logging in on a regular world. The plugin reads each character separately. A new player can receive the Tutorial Island introduction.
+1. Open the scroll with the green check mark after logging in on a regular world. The plugin reads each character separately. A new player can receive the Tutorial Island introduction.
 2. Once your stats appear, open your own Collection Log and click **Search**. Leave the search field blank for a few seconds. The sidebar shows the game total and how many item IDs arrived. If the scan stalls, click **Back**, then **Search** to restart it. You can also do this to refresh a missing unlock.
 3. Click **Roll a task**. Click again to fill additional slots. Play normally. Each task finishes when the client reports enough new progress. Click an assignment to expand its details.
-4. Use the bottom button on the sidebar to open **Progress** and select a tier. In Diary, choose a category or hide completed requirements. In Collection Log, select an activity and check **Missing only** to see eligible drops. In Dashboard, choose an activity to drill down. **Tasks** shows the currently eligible pool. **Skills** shows base levels. **History** keeps the last 14 completions and a lifetime task count.
+4. Open **Progress** and choose a tier. Each tab shows requirements that start or increase in that tier. Selecting another tier keeps your category, even when that tier has no new goals there. Click anywhere on a requirement row to inspect it. **Tasks** shows the current roll pool, **Skills** shows base levels and **History** keeps the last 14 completions and a lifetime count.
+5. Click **Wiki** on a task, history entry or collection page to open the Old School RuneScape Wiki. Item icons in the grid, character requirements and skill cards link directly to their pages. A points goal links to the corresponding overview. A named diary or quest opens its own guide.
 
-Every requirement to finish the current tier must be met. Existing progress counts before the first roll. The first unfinished tier is the active tier. A single remaining named item can hold a high-level account in Beginner. The checklist shows why.
+Every requirement to finish the current tier must be met. Existing progress counts before the first roll. The first unfinished tier is the active tier. The sidebar percentage is the fraction of that tier’s requirements you have met. Page counts still use the full target for that tier. A single remaining named item can hold a high-level account in Beginner. The checklist shows why.
+
+The table shows the full targets before Wilderness filtering. The checklist reflects the current setting and character.
 
 | Finish | Total | Combat | Quests | Regional diaries | CA reference | Required slots |
 |---|---:|---:|---|---|---:|---:|
@@ -35,7 +38,8 @@ Open the RuneLite plugin configuration, search for **Task Master** and select it
 | Overlay style | Dashboard | In-game task display |
 | Progression | Collection Log | Checklist, item grid or character overview |
 | Sidebar layout | Compact list | Choose Compact list, Focus or Progress rings within any style |
-| Larger text | Off | Increase the text size on the three surfaces |
+| Larger text | Off | Use a larger, scalable typeface on all three views |
+| Hide completed | Off | Hide satisfied goals, finished categories, obtained items and level 99 skills across all tiers and styles. History remains available. |
 
 The **Overlay** section controls visibility separately from appearance. **Show** defaults to Latest progress. Select **All active** for up to three tasks. For **Pinned task**, right-click a task to pin or unpin it, or click the card and choose **Pin**. When no pin is active, the overlay follows the latest progress. Pins are saved per character. The two visibility switches hide the overlay while fighting or banking. Background opacity defaults to 85%.
 
@@ -44,11 +48,10 @@ Style settings follow the active RuneLite settings profile. Character progress a
 ## Tasks and notifications
 
 - **Keep three tasks active** automatically fills openings. The default is one roll per click.
-- **Wilderness and dangerous PvP** permits explicitly dangerous objectives. This starts off. Safety filters limit suggestions without relaxing rank requirements.
+- **Block Wilderness and dangerous PvP** starts checked in 5.1.3, including on upgrade. Uncheck it to opt in. The new switch replaces the previous permission to include dangerous tasks. It pauses affected assignments and removes dangerous requirements from Task Master’s own ranks, including inaccessible quest chains, diary goals and outstanding Grandmaster combat points. Restoring them may change your displayed tier. Your real stats, game log and history stay intact.
+- A shared drop with a safe source can still count. Safe PvP minigames such as Last Man Standing remain available. The game can assign a Wilderness step on a clue. Skip that scroll and pursue the same reward from another one. Task Master cannot control game-generated steps or prevent travel into the Wilderness.
 - **Optional Grandmaster capes** adds short raid and competitive LMS goals. Open the Ferox LMS scoreboard to update wins. These goals never affect promotion.
 - **Task completed** and **Tier advanced** control notifications independently. Sound effects are optional and start off.
-
-![Task Master configuration in the RuneLite client](docs/settings.png)
 
 ## Tracking limits
 
@@ -56,11 +59,11 @@ The Collection Log records permanent ownership without recording the difficulty 
 
 Task access uses known quest, level, world and encounter conditions. Equipment, travel costs, other players and all temporary requirements cannot be guaranteed. Some Slayer bosses need a current assignment. Special modes with temporary stats or separate game rules pause tracking. Future content and script changes may require a catalog update.
 
-The plugin uses RuneLite profile configuration for task history, active progress and the item cache. It sends no plugin requests to third-party services and has no account sign-in form. It reads game events without taking game actions. Upgrading from the earlier board retires obsolete active objectives and retains valid history and the log cache.
+The plugin uses RuneLite profile configuration for task history, active progress and the item cache. Wiki links open in your browser only after a click. The plugin does not send character names, task progress or account details to the Wiki. It reads game events without taking game actions. Upgrading from the earlier board retires obsolete active objectives and retains valid history and the log cache.
 
 ## Development
 
-Version 5.1.2 targets Java 11 and was tested with JDK 17 against RuneLite 1.13.10. The project includes the Gradle 8.14.3 wrapper. The build uses the latest RuneLite release by default. The following commands pin the tested API.
+Version 5.1.3 targets Java 11 and was tested with JDK 17 against RuneLite 1.13.10. The project includes the Gradle 8.14.3 wrapper. The build uses the latest RuneLite release by default. The following commands pin the tested API.
 
 ```text
 gradlew.bat -PclientVersion=1.13.10 clean check jar

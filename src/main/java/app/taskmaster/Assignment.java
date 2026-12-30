@@ -8,12 +8,14 @@ final class Assignment
     int progress;
     int previous;
     boolean temporary;
+    boolean restricted;
     int capeTarget;
 
     Assignment(Goal goal, Snapshot s)
     {
         this.goal = goal;
         previous = start = reading(s);
+        restricted = restricted(s);
         if (goal.category.equals("Capes")) capeTarget = CapeProgress.threshold(s, goal.key);
     }
 
@@ -25,6 +27,22 @@ final class Assignment
         return s.value(key);
     }
     int reading(Snapshot s) { return read(s, goal.key); }
+
+    private boolean restricted(Snapshot s)
+    {
+        if (s.filter == null || !goal.key.startsWith("log:")) return false;
+        java.util.Set<Integer> pool = s.filter.pool(goal.key);
+        return pool != null && pool.size() != Page.POOLS.get(goal.key).size();
+    }
+
+    // Preserve previously earned progress without treating a change in scope
+    // (filter, corrected log or resumed task) as a new unlock.
+    void rebase(int now)
+    {
+        progress = Math.min(progress, now);
+        previous = now;
+        start = now - progress;
+    }
 
     boolean valid()
     {
@@ -60,6 +78,15 @@ final class Assignment
         }
         if (key.startsWith("kc:") && now > s.value(key)) s.totals.put(key, now);
         if (now < 0 || start < 0) return false;
+        // Toggling a mixed pool (e.g. Pets or Slayer) changes the visible
+        // count. Rebase once so a setting never grants a new slot.
+        boolean next = restricted(s);
+        if (next != restricted)
+        {
+            restricted = next;
+            rebase(now);
+            return old != progress;
+        }
         if (goal.category.equals("Raids") && now > previous &&
             Encounters.excludedRaidMode(goal.title, s))
         {

@@ -8,8 +8,6 @@ import net.runelite.api.Skill;
  * page delta, never changes to the allocation of previously logged items. */
 final class LogGoals
 {
-    private static final Set<Integer> WILD_PETS = Set.of(11995,12653,13177,13178,13179,13181);
-
     static int quota(String page, int have, int size, int remaining, int tier)
     {
         if (have < 0 || size <= have || remaining <= 0) return 0;
@@ -28,13 +26,18 @@ final class LogGoals
         return n;
     }
 
-    static int value(Snapshot s, String key) { return count(s.logged, Page.POOLS.get(key)); }
+    static Set<Integer> pool(Snapshot s, String key)
+    {
+        return s.filter == null ? Page.pool(key, s.risk) : s.filter.pool(key);
+    }
+
+    static int value(Snapshot s, String key) { return count(s.logged, pool(s, key)); }
 
     static boolean needs(Snapshot s, String pageName)
     {
         if (s.logged == null) return false;
         Progress progress = s.ranks[s.tier];
-        Page.Allocation a = progress == null ? new Page.Allocation(s.logged, s.tier) : progress.allocation;
+        Page.Allocation a = progress == null ? new Page.Allocation(s.logged, s.tier, s.filter) : progress.allocation;
         for (Page p : a.opportunities)
             if (p.name.equals(pageName) || p.sources.containsKey(pageName)) return true;
         return false;
@@ -44,7 +47,7 @@ final class LogGoals
     {
         if (s.logged == null) return;
         Progress progress = s.ranks[s.tier];
-        Page.Allocation a = progress == null ? new Page.Allocation(s.logged, s.tier) : progress.allocation;
+        Page.Allocation a = progress == null ? new Page.Allocation(s.logged, s.tier, s.filter) : progress.allocation;
         for (Page p : Page.ALL)
         {
             boolean optional = s.tier == 3 && p.category.equals("Pets") && count(s.logged, p.ids) == 0;
@@ -52,11 +55,11 @@ final class LogGoals
             for (Map.Entry<String, Set<Integer>> source : p.sources.entrySet())
             {
                 String src = source.getKey();
-                Set<Integer> ids = source.getValue();
+                Set<Integer> ids = pool(s, p.sourceKey(src));
                 int have = count(s.logged, ids);
                 if (have >= ids.size() || !access(s, p, src)) continue;
-                if (s.tier == 7 && ids.stream().noneMatch(i -> p.finalIds.contains(i) && !s.logged.contains(i))) continue;
-                int left = p.targets[s.tier] - a.credit.getOrDefault(p,0);
+                if (s.tier == 7 && ids.stream().noneMatch(i -> a.ids(p).contains(i) && !s.logged.contains(i))) continue;
+                int left = a.target(p) - a.credit.getOrDefault(p,0);
                 String key = p.sourceKey(src);
                 String title = p.sources.size() > 1 ? src : p.name;
                 String detail = "Get 1 new unique. Choose any missing eligible reward.";
@@ -70,6 +73,8 @@ final class LogGoals
                         title = n + " new " + src + " clue " + unit;
                         detail = "Fill new slots on this clue page. " + have + " of " + ids.size()
                             + " eligible slots logged at the roll.";
+                        if (!s.risk && Set.of("Hard", "Elite", "Master").contains(src))
+                            detail += " Skip any clue step that requires entering the Wilderness.";
                         break;
                     case "Bosses":
                         detail = "Get 1 new unique from this boss. Pets and jars count separately.";
@@ -124,8 +129,6 @@ final class LogGoals
             return Encounters.unlocked(s, LogData.ENCOUNTERS.get(src));
         switch (src)
         {
-            case "Pets": return s.risk || p.ids.stream().anyMatch(i -> !s.logged.contains(i) && !WILD_PETS.contains(i));
-            case "Revenants": case "Elder Chaos Druids": case "Amulet of eternal glory": case "Ecumenical key": return s.risk;
             case "Mark of grace": case "Graceful outfit": return true;
             case "Prospector outfit": case "Coal bag": case "Gem bag": return s.level(Skill.MINING) >= 30;
             case "Camdozaal": return s.done(Quest.BELOW_ICE_MOUNTAIN);

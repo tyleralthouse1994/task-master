@@ -1,6 +1,7 @@
 package app.taskmaster;
 
 import java.awt.*;
+import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
@@ -19,12 +20,14 @@ final class ProgressWindow extends JPanel
     private static final Color DONE = new Color(0x45ef41);
     private static final String CHARACTER = "Character";
     private DisplayStyle style = DisplayStyle.COLLECTION_LOG;
-    private boolean large, unfinished, missing, detail, drill;
+    private boolean large, detail, drill;
     private String category, selected, source;
     private TrackerView view;
     private int tier;
     private final Map<String,List<Progress.Check>> groups = new LinkedHashMap<>();
+    private int checks, met;
     private JScrollPane indexScroll, contentScroll;
+    private JButton selectedRow;
 
     ProgressWindow()
     {
@@ -37,15 +40,21 @@ final class ProgressWindow extends JPanel
         boolean change = style != next;
         style = next;
         large = larger;
-        if (change) reset();
+        if (change)
+        {
+            source = null;
+            detail = drill = false;
+        }
         rebuild(!change);
     }
 
     void present(TrackerView next)
     {
-        boolean newPlayer = view == null || view.tier != next.tier || !view.name.equals(next.name);
-        boolean changed = newPlayer || view.logSynced != next.logSynced || !view.logged.equals(next.logged)
-            || !view.guidance.equals(next.guidance);
+        boolean newPlayer = view == null || !view.name.equals(next.name);
+        boolean followRank = newPlayer || (tier == view.tier && view.tier != next.tier);
+        boolean changed = followRank || view.tier != next.tier || view.logSynced != next.logSynced
+            || view.hideCompleted != next.hideCompleted || view.risk != next.risk
+            || !view.logged.equals(next.logged) || !view.guidance.equals(next.guidance);
         if (!changed)
         {
             List<Progress.Check> before = view.ranks[tier].checks;
@@ -54,11 +63,21 @@ final class ProgressWindow extends JPanel
             for (int i=0; !changed && i<before.size(); i++)
             {
                 Progress.Check a = before.get(i), b = after.get(i);
-                changed = a.have != b.have || a.need != b.need;
+                changed = a.have != b.have || a.need != b.need || !a.title.equals(b.title);
             }
         }
         view = next;
-        if (newPlayer) inspect(next.tier);
+        if (newPlayer)
+        {
+            reset();
+            if (next.hideCompleted)
+            {
+                List<Progress.Check> items = next.tierChecks(next.tier);
+                if (items.stream().noneMatch(c -> c.category.equals(category) && visible(c)))
+                    items.stream().filter(this::visible).findFirst().ifPresent(c -> category = c.category);
+            }
+        }
+        if (followRank) inspect(next.tier);
         else if (changed) rebuild(true);
     }
 
@@ -66,16 +85,17 @@ final class ProgressWindow extends JPanel
     {
         if (view == null || requested < 1 || requested >= TIERS.length) return;
         tier = requested;
-        reset();
+        source = null;
         rebuild(false);
+        reveal();
     }
 
     private void reset()
     {
         source = null;
-        unfinished = missing = detail = drill = false;
+        detail = drill = false;
         category = style == DisplayStyle.DIARY ? "Bosses" : "Clues";
-        selected = style == DisplayStyle.DIARY ? "Barrows" : "Hard clues";
+        selected = null;
     }
 
     boolean inspect(Goal goal)
@@ -90,8 +110,21 @@ final class ProgressWindow extends JPanel
                     break;
                 }
         }
-        if (owner == null || owner.targets[view.tier] == 0) return false;
-        tier = view.tier;
+        if (owner == null) return false;
+        // Inspect retained rolls in their original tier if a later rank no
+        // longer adds a target here. Never leak them into the selected tier.
+        String ownerTitle = title(owner);
+        int rank = view.tier;
+        while (rank > 0)
+        {
+            boolean found = false;
+            for (Progress.Check c : view.tierChecks(rank))
+                if (c.category.equals(owner.category) && c.title.equals(ownerTitle) && visible(c)) found = true;
+            if (found) break;
+            --rank;
+        }
+        if (rank == 0) return false;
+        tier = rank;
         reset();
         category = owner.category;
         selected = title(owner);
@@ -108,13 +141,10 @@ final class ProgressWindow extends JPanel
 
     private void reveal()
     {
-        JScrollPane scroll = indexScroll;
-        if (scroll == null) return;
-        SwingUtilities.invokeLater(() -> {
-            if (scroll != indexScroll) return;
-            for (Component c : ((Container)scroll.getViewport().getView()).getComponents())
-                if (selected.equals(c.getName()))
-                    ((JComponent)c).scrollRectToVisible(new Rectangle(0,0,c.getWidth(),c.getHeight()));
+        JButton item = selectedRow;
+        if (item != null) SwingUtilities.invokeLater(() -> {
+            if (item == selectedRow)
+                item.scrollRectToVisible(new Rectangle(0,0,item.getWidth(),item.getHeight()));
         });
     }
 
@@ -127,12 +157,26 @@ final class ProgressWindow extends JPanel
     private int count(String kind)
     {
         int n=0;
-        for (Progress.Check c : groups.get(kind)) if (c.met()) n++;
+        for (Progress.Check c : groups.getOrDefault(kind,List.of())) if (c.met()) n++;
         return n;
     }
     private Progress current() { return view.ranks[tier]; }
     private boolean dark() { return style == DisplayStyle.DASHBOARD; }
-    private Font face(boolean bold) { return ThemeArt.font(large ? 18 : 16,bold); }
+    private Font face(boolean bold) { return ThemeArt.font(large ? 18 : 16,bold,large); }
+
+    private boolean visible(Progress.Check c) { return !view.hideCompleted || !c.met(); }
+    private boolean showGroup(String key)
+    {
+        return groups.getOrDefault(key,List.of()).stream().anyMatch(this::visible);
+    }
+
+    private JLabel emptyGroup()
+    {
+        JLabel empty = label(groups.containsKey(category) ? "All " + shortName(category) + " requirements met"
+            : "No " + shortName(category) + " targets in " + TIERS[tier], TAN, false);
+        empty.setHorizontalAlignment(SwingConstants.CENTER);
+        return empty;
+    }
 
     private void rebuild(boolean preserve)
     {
@@ -140,32 +184,45 @@ final class ProgressWindow extends JPanel
         int oldIndex = indexScroll == null ? 0 : indexScroll.getVerticalScrollBar().getValue();
         int oldContent = contentScroll == null ? 0 : contentScroll.getVerticalScrollBar().getValue();
         indexScroll = contentScroll = null;
+        selectedRow = null;
         removeAll();
         groups.clear();
-        for (Progress.Check c : current().checks)
+        checks = met = 0;
+        for (Progress.Check c : view.tierChecks(tier))
+        {
             groups.computeIfAbsent(c.category,k -> new ArrayList<>()).add(c);
-        if (!groups.containsKey(category)) category = CHARACTER;
-        List<Progress.Check> rows = groups.get(category);
-        if (rows.stream().noneMatch(c -> c.title.equals(selected))) selected = rows.get(0).title;
+            checks++;
+            if (c.met()) met++;
+        }
+        // Preserve the category even when this tier has no remaining rows.
+        // A hidden page must not leave a stale item grid or source filter.
+        List<Progress.Check> rows = groups.getOrDefault(category,List.of());
+        if (rows.stream().noneMatch(c -> visible(c) && c.title.equals(selected)))
+        {
+            selected = rows.stream().filter(this::visible).map(c -> c.title).findFirst().orElse(null);
+            source = null;
+        }
+        if (selected == null) detail = false;
         JPanel top = clear(new BorderLayout(0,6));
         JPanel tiers = clear(new GridLayout(1,7,3,0));
         for (int i=1; i<TIERS.length; i++)
         {
             int rank = i;
-            Progress p = view.ranks[i];
-            JButton b = tab(TIERS[i],tier == i,p.finished(),() -> inspect(rank));
-            b.setToolTipText(TIERS[i]+"   "+pair(p.met,p.checks.size())+" requirements");
+            List<Progress.Check> goals = view.tierChecks(i);
+            int done = (int)goals.stream().filter(Progress.Check::met).count();
+            JButton b = tab(TIERS[i],tier == i,view.ranks[i].finished(),() -> inspect(rank));
+            b.setToolTipText(TIERS[i]+"   "+pair(done,goals.size())+" requirements");
             tiers.add(b);
         }
         top.add(tiers,BorderLayout.NORTH);
         add(top,BorderLayout.NORTH);
         if (style == DisplayStyle.COLLECTION_LOG)
         {
-            JPanel cats = clear(new GridLayout(1,groups.size(),3,0));
+            JPanel cats = clear(new GridLayout(1,0,3,0));
             for (String k : groups.keySet())
-                cats.add(tab(shortName(k),k.equals(category),false,() -> choose(k)));
-            top.add(cats);
-            add(CHARACTER.equals(category) ? requirements() : log());
+                if (showGroup(k)) cats.add(tab(shortName(k),k.equals(category),false,() -> choose(k)));
+            if (cats.getComponentCount() > 0) top.add(cats);
+            add(selected == null ? emptyGroup() : CHARACTER.equals(category) ? requirements() : log());
         }
         else if (dark() && !drill) add(overview());
         else if (detail && !CHARACTER.equals(category)) add(log());
@@ -195,8 +252,8 @@ final class ProgressWindow extends JPanel
         source = null;
         category = key;
         drill = true;
-        detail = unfinished = missing = false;
-        selected = key.equals("Clues") ? "Hard clues" : key.equals("Bosses") ? "Barrows" : "";
+        detail = false;
+        selected = null;
         rebuild(false);
         reveal();
     }
@@ -206,16 +263,18 @@ final class ProgressWindow extends JPanel
         JPanel box = inset();
         box.setPreferredSize(new Dimension(large ? 216 : 203,1));
         box.add(label("Categories",ORANGE,true),BorderLayout.NORTH);
-        JPanel list = clear(new GridLayout(groups.size(),1));
+        JPanel list = clear(new GridLayout(0,1,0,1));
         for (String k : groups.keySet())
         {
-            JButton b = row(shortName(k), k.equals(category), () -> choose(k));
-            b.add(icon(k,k),BorderLayout.WEST);
-            b.add(label(shortName(k),k.equals(category) ? Color.YELLOW : Color.WHITE,false));
-            b.add(score(k),BorderLayout.EAST);
+            if (!showGroup(k)) continue;
+            Row b = row(shortName(k), k.equals(category), () -> choose(k));
+            b.body.add(icon(k,k),BorderLayout.WEST);
+            b.body.add(label(shortName(k),k.equals(category) ? Color.YELLOW : Color.WHITE,false));
+            b.body.add(score(k),BorderLayout.EAST);
             list.add(b);
         }
-        box.add(list);
+        if (list.getComponentCount() == 0) list.add(label("Tier complete", DONE, true));
+        box.add(scroll(list));
         return box;
     }
 
@@ -225,41 +284,38 @@ final class ProgressWindow extends JPanel
         JPanel head = clear(new BorderLayout(9,0));
         if (dark())
             head.add(tab("Overview",false,false,() -> { drill = false; rebuild(false); }),BorderLayout.WEST);
-        head.add(label(category+"    "+pair(count(category),groups.get(category).size()),ORANGE,true));
-        head.add(check("Hide completed",unfinished,() -> {
-            unfinished = !unfinished;
-            rebuild(false);
-        }),BorderLayout.EAST);
+        String score = groups.containsKey(category) ? "    "+pair(count(category),groups.get(category).size()) : "";
+        head.add(label(category+score,ORANGE,true));
         box.add(head,BorderLayout.NORTH);
         JPanel list = clear(new GridLayout(0,1,0,1));
-        for (Progress.Check c : groups.get(category))
+        for (Progress.Check c : groups.getOrDefault(category, List.of()))
         {
-            if (c.met() && unfinished) continue;
+            if (!visible(c)) continue;
             boolean character = CHARACTER.equals(category);
-            JButton r = row(c.title,false,character ? null : () -> {
+            Row r = row(c.title,false,character ? () -> Wiki.character(c.title) : () -> {
                 source = null;
                 selected = c.title;
                 detail = true;
-                missing = false;
                 rebuild(false);
                 reveal();
             });
             JPanel start = clear(new BorderLayout(5,0));
             start.add(image(() -> ThemeArt.sprite(c.met()?1217:1215),17),BorderLayout.WEST);
             start.add(icon(c.category,c.title));
-            r.add(start,BorderLayout.WEST);
-            r.add(caption(c.title,c.met()?DONE:Color.WHITE));
+            r.body.add(start,BorderLayout.WEST);
+            r.body.add(caption(c.title,c.met()?DONE:Color.WHITE));
             JPanel end = clear(new BorderLayout(7,0));
             end.add(meter(c.have,c.need,null),BorderLayout.WEST);
             end.add(label(c.text(),c.met()?DONE:TAN,false));
-            r.add(end,BorderLayout.EAST);
-            r.setToolTipText(c.title+"    "+c.text());
+            r.body.add(end,BorderLayout.EAST);
+            if (character) end.add(label("Wiki",ORANGE,true), BorderLayout.EAST);
+            r.setToolTipText(c.title+"    "+c.text()+(character ? "    Open OSRS Wiki" : "    View items"));
             list.add(r);
         }
-        if (list.getComponentCount() == 0) list.add(label("All requirements met",DONE,true));
+        if (list.getComponentCount() == 0) list.add(emptyGroup());
         contentScroll = scroll(list);
         box.add(contentScroll);
-        String total = TIERS[tier]+" requirements    "+pair(current().met,current().checks.size());
+        String total = TIERS[tier]+" targets    "+pair(met,checks);
         JPanel bottom = clear(new BorderLayout(8,0));
         bottom.add(label(total,Color.YELLOW,true),BorderLayout.EAST);
         if (tier == view.tier && !view.complete)
@@ -292,19 +348,20 @@ final class ProgressWindow extends JPanel
         Progress.Check target = null;
         for (Progress.Check c : groups.get(category))
         {
+            if (!visible(c)) continue;
             boolean active = c.title.equals(selected);
             if (active) target = c;
-            JButton item = row(c.title,active,() -> {
+            Row item = row(c.title,active,() -> {
                 int offset = indexScroll.getVerticalScrollBar().getValue();
                 source = null;
                 selected = c.title;
-                missing = false;
                 rebuild(false);
                 restore(indexScroll,offset);
             });
+            if (active) selectedRow = item;
             item.setPreferredSize(new Dimension(1,large?41:36));
-            item.add(caption(c.title,active ? Color.YELLOW : c.met()?DONE:Color.WHITE));
-            item.add(label(c.text(),c.met()?DONE:TAN,false),BorderLayout.EAST);
+            item.body.add(caption(c.title,active ? Color.YELLOW : c.met()?DONE:Color.WHITE));
+            item.body.add(label(c.text(),c.met()?DONE:TAN,false),BorderLayout.EAST);
             item.setToolTipText(c.title+"    "+c.text());
             list.add(item);
         }
@@ -324,7 +381,7 @@ final class ProgressWindow extends JPanel
 
     private JPanel grid(Page p, Progress.Check c)
     {
-        Set<Integer> ids = tier == 7 ? p.finalIds : p.ids;
+        Set<Integer> ids = current().allocation.ids(p);
         boolean restricted = source != null && p.sources.containsKey(source);
         if (restricted)
         {
@@ -335,7 +392,13 @@ final class ProgressWindow extends JPanel
         JPanel box = inset();
         JPanel top = clear(new BorderLayout(7,4));
         top.add(caption(restricted ? source : c.title,ORANGE));
-        top.add(label(view.logSynced ? pair(total,ids.size())+" logged" : "Sync needed",Color.YELLOW,false),BorderLayout.EAST);
+        JPanel links = clear(new BorderLayout(8,0));
+        links.add(label(view.logSynced ? pair(total,ids.size())+" logged" : "Sync needed",Color.YELLOW,false));
+        String page = restricted ? source : null;
+        JButton wiki = tab("Wiki",false,false,() -> Wiki.page(p,page));
+        wiki.setToolTipText("Open the OSRS Wiki for " + (restricted ? source : c.title));
+        links.add(wiki,BorderLayout.EAST);
+        top.add(links,BorderLayout.EAST);
         top.add(meter(c.have,c.need,TIERS[tier]+(restricted ? " group target   " : " target   ")+c.text()),BorderLayout.SOUTH);
         box.add(top,BorderLayout.NORTH);
         if (!view.logSynced)
@@ -346,7 +409,7 @@ final class ProgressWindow extends JPanel
             return box;
         }
         List<Integer> shown = new ArrayList<>();
-        for (int id : ids) if (!missing || !view.logged.contains(id)) shown.add(id);
+        for (int id : ids) if (!view.hideCompleted || !view.logged.contains(id)) shown.add(id);
         if (shown.isEmpty()) box.add(label("All slots logged",DONE,true));
         else
         {
@@ -354,23 +417,16 @@ final class ProgressWindow extends JPanel
             box.add(contentScroll);
         }
         JPanel footer = clear(new GridLayout(2,1,0,2));
-        JPanel options = clear(new BorderLayout(5,0));
-        options.add(label(missing ? "Showing missing items" : "Bright = logged   /   Dim = missing",TAN,false));
-        options.add(check("Missing only",missing,() -> {
-            int offset = indexScroll.getVerticalScrollBar().getValue();
-            missing = !missing;
-            rebuild(false);
-            restore(indexScroll,offset);
-        }),BorderLayout.EAST);
-        footer.add(options);
+        footer.add(label(view.hideCompleted ? "Missing items    ·    Click for Wiki"
+            : "Dim = missing    ·    Click for Wiki",TAN,false));
         JPanel note = clear(new BorderLayout(5,0));
         int left = c.need-c.have;
         JLabel status = label(left <= 0 ? "Requirement met" : total == ids.size() ?
-            "Shared slots count once" : "Need "+left+" more for "+TIERS[tier],left <= 0 ? DONE : ORANGE,true);
+            "Shared slots count once" : "Need "+left+" more",left <= 0 ? DONE : ORANGE,true);
         status.setToolTipText("Each shared slot can count toward only one tier requirement at a time.");
         if (restricted) note.add(tab("Show full group",false,false,() -> { source = null; rebuild(false); }));
         else note.add(status);
-        note.add(label(pair(current().slots,current().required)+" tier slots",TAN,false),BorderLayout.EAST);
+        note.add(label(pair(current().slots,current().required)+" total slots",TAN,false),BorderLayout.EAST);
         footer.add(note);
         box.add(footer,BorderLayout.SOUTH);
         return box;
@@ -380,18 +436,18 @@ final class ProgressWindow extends JPanel
     {
         JPanel dashboard = clear(new BorderLayout(0,11));
         JPanel band = inset();
-        band.setPreferredSize(new Dimension(1,70));
+        band.setPreferredSize(new Dimension(1,large ? 85 : 75));
         JPanel route = clear(new BorderLayout(8,0));
         route.add(image(() -> tier == 1 ? ThemeArt.item(11849) : ThemeArt.sprite(3392+tier),36),BorderLayout.WEST);
         JPanel heading = clear(new GridLayout(2,1));
-        heading.add(label(tier == 7 ? TIERS[tier] : "Road to "+TIERS[tier+1],ORANGE,true));
-        int left = current().checks.size()-current().met;
-        heading.add(label(left==0 ? "Tier complete" : left+" requirements left",Color.WHITE,false));
+        heading.add(label(TIERS[tier],ORANGE,true));
+        int left = checks-met;
+        heading.add(label(left==0 ? "Targets met" : left+" targets left",Color.WHITE,false));
         route.add(heading);
         band.add(route,BorderLayout.WEST);
         JPanel totals = clear(new GridLayout(1,2,15,0));
-        totals.add(stat("Requirements",current().met,current().checks.size()));
-        totals.add(stat("Collection slots",current().slots,current().required));
+        totals.add(stat("Targets",met,checks));
+        totals.add(stat("Total slots",current().slots,current().required));
         band.add(totals);
         dashboard.add(band,BorderLayout.NORTH);
 
@@ -401,35 +457,39 @@ final class ProgressWindow extends JPanel
         cap.add(label(CHARACTER,ORANGE,true));
         cap.add(score(CHARACTER),BorderLayout.EAST);
         stats.add(cap,BorderLayout.NORTH);
-        JPanel character = clear(new GridLayout(groups.get(CHARACTER).size(),1,0,1));
-        for (Progress.Check c : groups.get(CHARACTER))
+        JPanel character = clear(new GridLayout(0,1,0,1));
+        for (Progress.Check c : groups.getOrDefault(CHARACTER,List.of()))
         {
-            JPanel row = clear(new BorderLayout(8,0));
-            row.add(icon(CHARACTER,c.title),BorderLayout.WEST);
-            row.add(stat(c.title.equals("Combat Achievement points") ? "CA points" : c.title,c.have,c.need));
+            if (!visible(c)) continue;
+            Row row = row(c.title,false,() -> Wiki.character(c.title));
+            row.body.add(icon(CHARACTER,c.title),BorderLayout.WEST);
+            row.body.add(stat(c.title.equals("Combat Achievement points") ? "CA points" : c.title,c.have,c.need));
+            row.setToolTipText(c.title + "    Open OSRS Wiki");
             character.add(row);
         }
-        stats.add(character);
+        if (character.getComponentCount() == 0) character.add(label("All character requirements met",DONE,false));
+        stats.add(scroll(character));
         pair.add(stats);
         JPanel activities = inset();
         JPanel legend = clear(new BorderLayout());
         legend.add(label("Activities",ORANGE,true));
         legend.add(label("Requirements met",TAN,false),BorderLayout.EAST);
         activities.add(legend,BorderLayout.NORTH);
-        JPanel list = clear(new GridLayout(groups.size()-1,1,0,1));
+        JPanel list = clear(new GridLayout(0,1,0,1));
         for (String k : groups.keySet())
         {
-            if (CHARACTER.equals(k)) continue;
-            JButton b = row(k,false,() -> choose(k));
-            b.add(icon(k,k),BorderLayout.WEST);
-            b.add(caption(shortName(k),Color.WHITE));
+            if (CHARACTER.equals(k) || !showGroup(k)) continue;
+            Row b = row(k,false,() -> choose(k));
+            b.body.add(icon(k,k),BorderLayout.WEST);
+            b.body.add(caption(shortName(k),Color.WHITE));
             JPanel end = clear(new BorderLayout(10,0));
             end.add(meter(count(k),groups.get(k).size(),null),BorderLayout.WEST);
             end.add(score(k));
-            b.add(end,BorderLayout.EAST);
+            b.body.add(end,BorderLayout.EAST);
             list.add(b);
         }
-        activities.add(list);
+        if (list.getComponentCount() == 0) list.add(label("All activities complete",DONE,false));
+        activities.add(scroll(list));
         pair.add(activities);
         dashboard.add(pair);
         return dashboard;
@@ -451,7 +511,7 @@ final class ProgressWindow extends JPanel
 
     private JLabel score(String key)
     {
-        int n = count(key), total = groups.get(key).size();
+        int n = count(key), total = groups.getOrDefault(key,List.of()).size();
         return label(pair(n,total),n==total ? DONE : TAN,false);
     }
 
@@ -534,15 +594,23 @@ final class ProgressWindow extends JPanel
                     g.fillRect(0,h-2,w,2);
                 }
                 else ThemeArt.stone(g,0,0,w,h,hot);
+                if (large) TrackerArt.smooth(g);
                 g.setFont(face(true));
-                if (g.getFontMetrics().stringWidth(text)>w-10) g.setFont(ThemeArt.font(16,false));
-                if (g.getFontMetrics().stringWidth(text)>w-6) g.setFont(ThemeArt.font(14,false));
+                if (g.getFontMetrics().stringWidth(text)>w-12) g.setFont(ThemeArt.font(16,false,large));
+                if (g.getFontMetrics().stringWidth(text)>w-10) g.setFont(TrackerArt.font(11,false));
                 FontMetrics fm = g.getFontMetrics();
-                int x = (w-fm.stringWidth(text))/2, y = (h-fm.getHeight())/2+fm.getAscent();
+                String shown = text;
+                if (fm.stringWidth(shown)>w-8)
+                {
+                    if (text.equals("Grandmaster")) shown="GM";
+                    else if (text.equals("Minigames")) shown="Games";
+                    else if (text.equals("Character")) shown="Stats";
+                }
+                int x = (w-fm.stringWidth(shown))/2, y = (h-fm.getHeight())/2+fm.getAscent();
                 g.setColor(Color.BLACK);
-                g.drawString(text,x+1,y+1);
+                g.drawString(shown,x+1,y+1);
                 g.setColor(getModel().isRollover()? Color.YELLOW : hot?ORANGE:complete?DONE:Color.WHITE);
-                g.drawString(text,x,y);
+                g.drawString(shown,x,y);
                 if (hasFocus()) g.drawRect(3,3,w-7,h-7);
                 g.dispose();
             }
@@ -567,38 +635,46 @@ final class ProgressWindow extends JPanel
         }
     }
 
-    private JButton row(String name,boolean selected,Runnable action)
+    // Keep decorative child widgets out of Swing's mouse targeting.
+    // The button owns the whole rectangle, including its name and meter.
+    private static final class Row extends JButton
     {
-        JButton b = new JButton()
+        private final boolean selected;
+        final JPanel body = new JPanel(new BorderLayout(5,0))
         {
-            @Override protected void paintComponent(Graphics g)
-            {
-                boolean hover = getModel().isRollover() && action != null;
-                g.setColor(selected || hover ? new Color(255,255,255,28) : new Color(0,0,0,18));
-                g.fillRect(0,0,getWidth(),getHeight());
-                if (selected || hasFocus())
-                {
-                    g.setColor(ORANGE);
-                    g.fillRect(0,0,2,getHeight());
-                }
-            }
+            @Override public boolean contains(int x, int y) { return false; }
         };
+
+        Row(boolean selected)
+        {
+            this.selected = selected;
+            setLayout(new BorderLayout());
+            body.setOpaque(false);
+            add(body);
+        }
+
+        @Override protected void paintComponent(Graphics g)
+        {
+            boolean hover = getModel().isRollover();
+            g.setColor(selected || hover ? new Color(255,255,255,28) : new Color(0,0,0,18));
+            g.fillRect(0,0,getWidth(),getHeight());
+            if (selected || hasFocus())
+            {
+                g.setColor(ORANGE);
+                g.fillRect(0,0,2,getHeight());
+            }
+        }
+    }
+
+    private Row row(String name,boolean selected,Runnable action)
+    {
+        Row b = new Row(selected);
         prepare(b,action);
         b.getAccessibleContext().setAccessibleName(name);
         b.setName(name);
-        b.setLayout(new BorderLayout(5,0));
+        b.setToolTipText(name);
         b.setPreferredSize(new Dimension(1,large ? 48 : 44));
         return b;
-    }
-
-    private JButton check(String name,boolean checked,Runnable click)
-    {
-        JButton box = row(name,false,click);
-        box.setPreferredSize(new Dimension(box.getFontMetrics(face(false)).stringWidth(name)+36,27));
-        box.add(image(() -> ThemeArt.sprite(checked ? 1217 : 1215),16),BorderLayout.WEST);
-        box.add(label(name,checked ? Color.YELLOW : Color.WHITE,false));
-        box.setToolTipText(checked ? "On" : "Off");
-        return box;
     }
 
     private JComponent icon(String kind,String title)
@@ -630,6 +706,7 @@ final class ProgressWindow extends JPanel
                 double part = Math.min(1, Math.max(0, have / (double)Math.max(need,1)));
                 ThemeArt.meter((Graphics2D)g,0,(getHeight()-h)/2,w,h,part,dark());
                 if (text == null) return;
+                if (large) TrackerArt.smooth((Graphics2D)g);
                 g.setFont(face(false));
                 FontMetrics fm = g.getFontMetrics();
                 int x=(w-fm.stringWidth(text))/2, y=(h-fm.getHeight())/2+fm.getAscent();
@@ -651,7 +728,30 @@ final class ProgressWindow extends JPanel
         ItemGrid(List<Integer> ids)
         {
             this.ids = ids;
+            setName("Collection items");
             setToolTipText("");
+            MouseAdapter links = new MouseAdapter()
+            {
+                @Override public void mouseMoved(MouseEvent e)
+                {
+                    setCursor(Cursor.getPredefinedCursor(index(e) < 0 ? Cursor.DEFAULT_CURSOR : Cursor.HAND_CURSOR));
+                }
+                @Override public void mouseClicked(MouseEvent e)
+                {
+                    int i = index(e);
+                    if (i >= 0 && SwingUtilities.isLeftMouseButton(e) && e.getClickCount() == 1)
+                        Wiki.item(ids.get(i));
+                }
+            };
+            addMouseListener(links);
+            addMouseMotionListener(links);
+        }
+
+        private int index(MouseEvent e)
+        {
+            if (!contains(e.getPoint())) return -1;
+            int n = columns(), i = e.getY()/pitch*n + e.getX()*n/width();
+            return i < ids.size() ? i : -1;
         }
 
         private int width()
@@ -667,11 +767,11 @@ final class ProgressWindow extends JPanel
         }
         @Override public String getToolTipText(MouseEvent e)
         {
-            int n=columns(), i=e.getY()/pitch*n+e.getX()*n/width();
-            if (i<0 || i>=ids.size()) return null;
+            int i = index(e);
+            if (i < 0) return null;
             int id=ids.get(i);
             String status = view.logged.contains(id) ? "Logged" : "Missing";
-            return ThemeArt.itemName(id)+"  ·  "+status;
+            return ThemeArt.itemName(id)+"  ·  "+status+"  ·  Open OSRS Wiki";
         }
         @Override protected void paintComponent(Graphics graphics)
         {
@@ -694,7 +794,7 @@ final class ProgressWindow extends JPanel
                 else
                 {
                     Composite saved = g.getComposite();
-                    if (!got && !missing) g.setComposite(AlphaComposite.SrcOver.derive(.33f));
+                    if (!got && !view.hideCompleted) g.setComposite(AlphaComposite.SrcOver.derive(.33f));
                     g.drawImage(image,x-image.getWidth()/2,y+(pitch-image.getHeight())/2,null);
                     g.setComposite(saved);
                 }

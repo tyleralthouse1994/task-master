@@ -95,7 +95,7 @@ public class TaskMasterPlugin extends Plugin
         sidebar.setLayout(new java.awt.BorderLayout());
         sidebar.add(panel, java.awt.BorderLayout.CENTER);
         button = NavigationButton.builder().tooltip(TrackerPanel.DISPLAY_NAME)
-            .icon(TrackerArt.die(18)).priority(6).panel(sidebar).build();
+            .icon(TrackerArt.emblem(18)).priority(6).panel(sidebar).build();
         toolbar.addNavigation(button);
         overlays.add(overlay);
         clear("Log in to see your tasks.");
@@ -316,9 +316,10 @@ public class TaskMasterPlugin extends Plugin
         }
         Widget bank = client.getWidget(InterfaceID.Bankmain.FRAME);
         bankOpen = bank != null && !bank.isHidden();
-        if (reader != null && reader.state.risk != config.risk())
+        boolean allowDanger = !config.blockDanger();
+        if (reader != null && reader.state.risk != allowDanger)
         {
-            reader.state.risk = config.risk();
+            reader.state.risk = allowDanger;
             ready = false;
         }
         if (board == null || !reader.sample(client, player, board))
@@ -338,7 +339,8 @@ public class TaskMasterPlugin extends Plugin
             board.capes = config.capes();
             ready = false;
         }
-        boolean refresh = !ready || logChanged || board.requested || reader.changed || ++sinceRefresh >= 50;
+        boolean refresh = !ready || (latest != null && latest.hideCompleted != config.hideCompleted())
+            || logChanged || board.requested || reader.changed || ++sinceRefresh >= 50;
         if (refresh)
         {
             board.refreshCatalog();
@@ -364,13 +366,15 @@ public class TaskMasterPlugin extends Plugin
         if (refresh || changed)
         {
             if (pinned != null && board.save.active.stream().noneMatch(a -> a.goal.id.equals(pinned))
-                && board.save.parked.stream().noneMatch(a -> a.goal.id.equals(pinned)))
+                && board.save.parked.stream().noneMatch(a -> a.goal.id.equals(pinned))
+                && board.save.disabled.stream().noneMatch(a -> a.goal.id.equals(pinned)))
             {
                 setPin(null);
             }
-            display(new TrackerView(reader.state, board), null);
+            display(new TrackerView(reader.state, board, config.hideCompleted()), null);
         }
         boolean advanced = previous != null && previous.logSynced && reader.state.synced
+            && previous.risk == reader.state.risk
             && (previous.tier < reader.state.tier || (!previous.complete && reader.state.complete));
         if (advanced && config.tierAlerts())
         {

@@ -100,6 +100,11 @@ final class Page
         return sources.size() > 1 ? key + "/" + source : key;
     }
 
+    static Set<Integer> pool(String key, boolean risk)
+    {
+        return risk ? POOLS.get(key) : Wilderness.safePool(key);
+    }
+
     static final class Allocation
     {
         final Map<Integer, Page> used = new HashMap<>();
@@ -109,21 +114,47 @@ final class Page
         final Set<Page> opportunities = new LinkedHashSet<>();
         int required;
 
+        private final Wilderness filter;
+
+        Set<Integer> ids(Page page)
+        {
+            if (filter != null) return filter.ids(page, tier == 7);
+            return tier == 7 ? page.finalIds : page.ids;
+        }
+
+        Set<Integer> pool(String key)
+        {
+            return filter == null ? POOLS.get(key) : filter.pool(key);
+        }
+
+        int target(Page page)
+        {
+            if (filter == null) return page.targets[tier];
+            int size = ids(page).size();
+            return tier == 7 ? size : Math.min(size, page.targets[tier]);
+        }
+
         Allocation(Set<Integer> logged, int tier)
         {
+            this(logged, tier, null);
+        }
+
+        Allocation(Set<Integer> logged, int tier, Wilderness filter)
+        {
+            this.filter = filter;
             this.logged = logged;
             this.tier = tier;
             List<Page> order = new ArrayList<>(ALL);
-            order.sort(Comparator.comparingInt(p -> p.ids.size() - p.targets[tier]));
+            order.sort(Comparator.comparingInt(p -> ids(p).size() - target(p)));
             for (Page p : order)
             {
-                int target = p.targets[tier];
+                int target = target(p);
                 if (target == 0) continue;
                 required += target;
                 int n = 0;
                 if (logged != null)
                 {
-                    for (int id : tier == 7 ? p.finalIds : p.ids)
+                    for (int id : ids(p))
                     {
                         if (logged.contains(id) && used.putIfAbsent(id, p) == null && ++n == target) break;
                     }
@@ -133,7 +164,7 @@ final class Page
             }
             for (Page p : ALL)
             {
-                if (credit.getOrDefault(p, 0) < p.targets[tier]) opportunities.add(p);
+                if (credit.getOrDefault(p, 0) < target(p)) opportunities.add(p);
             }
             // A fully logged page can be short of credits if another row needs a shared
             // item. In that case allow a new unique on the other page to free it.
@@ -144,11 +175,11 @@ final class Page
         private boolean claim(Page p, Set<Page> visited)
         {
             if (!visited.add(p)) return false;
-            for (int id : p.ids)
+            for (int id : ids(p))
             {
                 if (logged.contains(id) && used.putIfAbsent(id, p) == null) return true;
             }
-            for (int id : p.ids)
+            for (int id : ids(p))
             {
                 Page donor = used.get(id);
                 if (donor != null && claim(donor, visited))
@@ -162,8 +193,8 @@ final class Page
 
         private void alternatives(Page p, Set<Page> visited)
         {
-            if (!visited.add(p) || !logged.containsAll(p.ids)) return;
-            for (int id : p.ids)
+            if (!visited.add(p) || !logged.containsAll(ids(p))) return;
+            for (int id : ids(p))
             {
                 Page donor = used.get(id);
                 if (donor != null && donor != p)

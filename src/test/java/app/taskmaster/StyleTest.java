@@ -34,12 +34,14 @@ public final class StyleTest
             ConfigItem meta=method.getAnnotation(ConfigItem.class);
             if (meta!=null) check(keys.add(meta.keyName()),"unique config key");
         }
-        check(keys.size()==16,"all controls");
-        check(keys.containsAll(List.of("autoFill","style","overlay","alerts","danger","capes")),"existing settings retained");
+        check(keys.size()==17,"all controls");
+        check(keys.contains("hideCompleted") && !config.hideCompleted(), "include completed by default");
+        check(ThemeArt.font(18, false, true).getSize() == 15, "large face measured in device-independent pixels");
+        check(keys.containsAll(List.of("autoFill","style","overlay","alerts","blockDanger","capes")),"existing settings retained");
         check(config.sidebarStyle()==DisplayStyle.COLLECTION_LOG && config.overlayStyle()==DisplayStyle.DASHBOARD
             && config.progressionStyle()==DisplayStyle.COLLECTION_LOG, "defaults");
         check(config.style()==PanelStyle.COMPACT && config.overlayMode()==OverlayMode.LATEST && config.opacity()==85,"control defaults");
-        check(!config.risk() && !config.capes() && !config.autoFill(),"opt in only");
+        check(config.blockDanger() && !config.capes() && !config.autoFill(),"opt in only");
         ThemeArt.use(new PreviewArt());
         Gson gson=new Gson();
         for (int tier=1;tier<=7;tier++)

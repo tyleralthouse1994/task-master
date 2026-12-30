@@ -132,19 +132,41 @@ final class Milestones
         return caMinimum(tier);
     }
 
+    static int requiredPoints(Snapshot s, int tier)
+    {
+        int target = caTarget(s, tier);
+        if (tier != 7 || s.filter == null) return target;
+        return Math.min(target, Math.max(caTarget(s, 6), target - SafeCombat.unavailable(s)));
+    }
+
     static int diaryTarget(int tier)
     {
         return REGIONS.length * Math.min(4, tier - 1);
     }
 
+    static int diaryTarget(Snapshot s, int tier)
+    {
+        return s.risk ? diaryTarget(tier) : diaryTotal(s, tier, true);
+    }
+
     static int diaryCount(Snapshot s, int tier)
+    {
+        return diaryTotal(s, tier, false);
+    }
+
+    private static int diaryTotal(Snapshot s, int tier, boolean target)
     {
         int count = 0;
         for (Region region : REGIONS)
         {
+            if (!s.risk && region.wilderness) continue;
             for (int i = 0; i < 4 && i + 2 <= tier; i++)
             {
-                if (s.value(region.complete[i]) == 1) count++;
+                boolean complete = s.value(region.complete[i]) == 1;
+                // If a remaining step is unsafe, its dependent higher diaries
+                // in the same region are unavailable until that step is done.
+                if (!s.risk && !complete && blocked(s, guidance(s, region, i))) break;
+                if (target || complete) count++;
             }
         }
         return count;
@@ -164,6 +186,7 @@ final class Milestones
     static boolean readCounters(IntUnaryOperator bits, IntUnaryOperator vars, Snapshot s)
     {
         boolean changed = AchievementBook.readCounters(bits, vars, s);
+        changed |= SafeCombat.read(s, vars);
         int tiers = 0;
         for (Region region : REGIONS)
         {
@@ -217,24 +240,33 @@ final class Milestones
         return guide;
     }
 
+    private static boolean blocked(Snapshot s, AchievementBook.Guidance guide)
+    {
+        return !s.risk && (guide.wilderness || s.filter != null &&
+            (guide.cape && s.filter.capeBlocked || guide.quests.stream().anyMatch(s.filter.blocked::contains)));
+    }
+
+    static boolean excludedDiary(Snapshot s, String key)
+    {
+        for (Region region : REGIONS)
+            for (int i = 0; i < region.complete.length; i++)
+                if (region.complete[i].equals(key)) return blocked(s, guidance(s, region, i));
+        return false;
+    }
+
     static String diaryHint(Snapshot s, int tier)
     {
-        String firstBlocked = "";
         for (Region region : REGIONS)
         {
             int i = next(s, region, tier);
             if (i < 0) continue;
             AchievementBook.Guidance guide = guidance(s, region, i);
-            if (guide.wilderness && !s.risk)
-            {
-                firstBlocked = name(region, i) + " involves Wilderness risk. Its rolls are off.";
-                continue;
-            }
+            if (blocked(s, guide)) continue;
             int count = s.value(region.task[i]);
             String progress = count > 0 ? " · " + count + (count == 1 ? " step done" : " steps done") : "";
             return name(region, i) + progress + ". " + guide.detail();
         }
-        return firstBlocked;
+        return "";
     }
 
     static Set<Quest> prerequisites(Snapshot s)
@@ -246,7 +278,7 @@ final class Milestones
             int i = next(s, region, s.tier);
             if (i < 0) continue;
             AchievementBook.Guidance guide = guidance(s, region, i);
-            if (guide.wilderness && !s.risk) continue;
+            if (blocked(s, guide)) continue;
             result.addAll(guide.quests);
             if (guide.cape) QuestRoutes.addCapeQuests(s, result);
         }
@@ -261,13 +293,13 @@ final class Milestones
             int i = next(s, region, s.tier);
             if (i < 0) continue;
             AchievementBook.Guidance guide = guidance(s, region, i);
-            if (guide.wilderness && !s.risk) continue;
+            if (blocked(s, guide)) continue;
             out.add(new Goal(region.task[i], "Diaries", i + 2, "Complete the " + name(region, i),
                 guide.detail(), region.complete[i], 1, "diary"));
         }
 
         int points = s.value("ca:points");
-        int left = caTarget(s, s.tier) - points;
+        int left = requiredPoints(s, s.tier) - points;
         if (points < 0 || left <= 0) return;
 
         // The board picks one amount and freezes its baseline. Alternatives share
@@ -278,7 +310,8 @@ final class Milestones
             String unit = n == 1 ? "point" : "points";
             out.add(new Goal("ca:points:" + n, "Combat tasks", s.tier,
                 "Earn " + n + " Combat Achievement " + unit,
-                "Any difficulty counts toward the " + Snapshot.TIERS[s.tier] + " reward tier.",
+                !s.risk && s.tier == 7 ? "Earn points toward your safe Grandmaster target."
+                    : "Any difficulty counts toward the " + Snapshot.TIERS[s.tier] + " reward tier.",
                 "ca:points", n, unit));
         }
     }

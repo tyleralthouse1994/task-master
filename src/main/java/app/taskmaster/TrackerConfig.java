@@ -41,6 +41,10 @@ public interface TrackerConfig extends Config
         description = "Increase text size on task cards, in the overlay and on progression pages.")
     default boolean largerText() { return false; }
 
+    @ConfigItem(keyName = "hideCompleted", name = "Hide completed", position = 5, section = APPEARANCE,
+        description = "Hide completed requirements, obtained items and maxed skills across all tiers. History stays available.")
+    default boolean hideCompleted() { return false; }
+
     @ConfigItem(keyName = "overlay", name = "Progress overlay", position = 0, section = OVERLAY,
         description = "Show active tasks over the game.")
     default boolean overlay() { return true; }
@@ -66,9 +70,9 @@ public interface TrackerConfig extends Config
         description = "Fill open slots automatically. Leave off to roll one task per click.")
     default boolean autoFill() { return false; }
 
-    @ConfigItem(keyName = "danger", name = "Wilderness and dangerous PvP", position = 1, section = TASKS,
-        description = "Include objectives that specifically require dangerous PvP areas. You may lose items.")
-    default boolean risk() { return false; }
+    @ConfigItem(keyName = "blockDanger", name = "Block Wilderness and dangerous PvP", position = 1, section = TASKS,
+        description = "Checked blocks Wilderness and dangerous PvP requirements and rolls. Uncheck to include them at your own risk.")
+    default boolean blockDanger() { return true; }
 
     @ConfigItem(keyName = "capes", name = "Optional Grandmaster capes", position = 2, section = TASKS,
         description = "Include raid clears and LMS wins toward the next cape. These never affect rank.")
