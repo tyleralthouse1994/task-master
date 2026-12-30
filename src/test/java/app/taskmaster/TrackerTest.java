@@ -247,9 +247,47 @@ public class TrackerTest
         check(b.save.completed==1 && s.value(goal.key)==100,"restored receipt never credits twice");
     }
 
+    private static void migratedAssignments()
+    {
+        for (int progress : List.of(0, 1))
+        {
+            Snapshot s = Fixtures.max();
+            Fixtures.combat(s, 30);
+            Board b = new Board(new Board.Save(), new Random(2));
+            Goal old = new Goal("ca:points:3", "Combat tasks", 2, "Earn 3 Combat Achievement points",
+                "Any difficulty counts.", "ca:points", 3, "points");
+            b.save.active.add(new Assignment(old, s));
+            s.totals.put("ca:points", 30 + progress);
+            b.save.active.get(0).observe(s, List.of());
+            b = reload(b, "Legacy CA save");
+            b.tick(s, 1);
+            check(b.save.active.size() == 1 && !b.canRoll(), "One CA, including during migration");
+            Assignment a = b.save.active.get(0);
+            check(a.progress == progress && (progress > 0 ? a.goal.key.equals("ca:points")
+                : a.goal.key.startsWith("ca:task:")), "Keep earned progress and replace untouched CA");
+            b = reload(b, "Migrated board persists");
+            if (progress > 0) s.totals.put("ca:points", 33);
+            else Fixtures.event(s, a.goal);
+            b.autoFill = true;
+            check(b.tick(s, 2).size() == 1 && b.save.completed == 1 && b.save.active.size() == 1
+                && b.save.active.get(0).goal.key.startsWith("ca:task:"), "Legacy completion rolls a single named task");
+        }
+
+        Snapshot s = Fixtures.max();
+        Board b = new Board(new Board.Save(), new Random(2));
+        Goal old = new Goal("log:Miscellaneous:Forestry, excluding Lumberjack", "Miscellaneous",
+            3, "Forestry, excluding Lumberjack", "Get a new slot.", "log:Miscellaneous:Forestry, excluding Lumberjack",
+            1, "unique");
+        b.save.active.add(new Assignment(old, s));
+        b.save.history.add(new Board.Finish(old, 5));
+        b = reload(b, "old captions retained on disk");
+        check(b.save.active.get(0).goal.title.equals("Forestry") && b.save.active.get(0).goal.id.equals(old.id)
+            && b.save.history.get(0).title.equals("Forestry"), "Clean saved labels and preserve pinned ids");
+    }
+
     public static void main(String... args)
     {
-        ranks(); profile(); capes(); damagedProfiles(); worldChanges(); pendingBeforeLogin();
+        ranks(); profile(); capes(); damagedProfiles(); worldChanges(); pendingBeforeLogin(); migratedAssignments();
         System.out.println("Board passed ("+checks+" checks).");
     }
 }

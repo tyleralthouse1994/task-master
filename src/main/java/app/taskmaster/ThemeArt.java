@@ -39,10 +39,10 @@ final class ThemeArt
         m.put("Brutus",33101); m.put("Giant Mole",7416); m.put("Barrows",4716);
         m.put("Wintertodt",20720); m.put("Tempoross",25582); m.put("Scurrius",28798);
         m.put("Sarachnis",23528); m.put("Dagannoth Kings",13492); m.put("Zulrah",12932);
-        m.put("Chambers of Xeric",13393); m.put("Theatre of Blood",22486);
+        m.put("Chambers of Xeric",20997); m.put("Theatre of Blood",22486);
         m.put("Tombs of Amascut",25985); m.put("Moons of Peril",29004);
-        m.put("Bosses",11864); m.put("Clues",20544); m.put("Minigames",11663);
-        m.put("Raids",13393); m.put("Pets",12646); m.put("Jars",12885);
+        m.put("Bosses",7980); m.put("Clues",20544); m.put("Minigames",11663);
+        m.put("Raids",20997); m.put("Pets",12646); m.put("Jars",12885);
         m.put("Miscellaneous",11849); m.put("Capes",6570);
         m.put("Combat Achievement points",25956); m.put("Combat tasks",25956);
         m.put("Skills at level 99",13280);
@@ -66,6 +66,12 @@ final class ThemeArt
     {
         Source s=source;
         return s==null ? null : s.sprite(id);
+    }
+
+    // Training shortsword, then the six Combat Achievement sword sprites in order.
+    static BufferedImage tier(int tier)
+    {
+        return tier == 1 ? item(9703) : sprite(3391 + tier);
     }
 
     static Font font(int size, boolean bold)

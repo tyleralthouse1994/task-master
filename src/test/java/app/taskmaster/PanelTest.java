@@ -148,6 +148,8 @@ public class PanelTest
             check(buttons(panel) == 1, "navigation");
             TaskBook book = new TaskBook();
             book.present(view);
+            check(book.results() == view.tasks.goals.size(), "all tiers by default");
+            book.tier("Current pool");
             check(book.results() == view.eligible, "eligible goals");
             book.filter("xyz-nonexistent");
             check(book.results() == 0, "empty");

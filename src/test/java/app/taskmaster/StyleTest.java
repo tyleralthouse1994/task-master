@@ -3,11 +3,15 @@ package app.taskmaster;
 import com.google.gson.Gson;
 import java.awt.Dimension;
 import java.awt.Graphics2D;
+import java.awt.Rectangle;
+import java.awt.event.KeyEvent;
 import java.awt.image.BufferedImage;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.List;
 import java.util.Arrays;
+import javax.swing.JButton;
+import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
 import net.runelite.client.config.ConfigItem;
 import net.runelite.client.plugins.PluginDescriptor;
@@ -19,6 +23,58 @@ public final class StyleTest
     {
         if (!ok) throw new AssertionError(label);
         count++;
+    }
+
+    private static void artwork()
+    {
+        List<Integer> requests = new java.util.ArrayList<>();
+        ThemeArt.use(new ThemeArt.Source()
+        {
+            public BufferedImage item(int id) { requests.add(id); return null; }
+            public BufferedImage sprite(int id) { requests.add(-id); return null; }
+            public java.awt.Font font(boolean bold) { return null; }
+            public String name(int id) { return null; }
+        });
+        for (int tier=1; tier<=7; tier++) ThemeArt.tier(tier);
+        check(requests.equals(List.of(9703, -3393, -3394, -3395, -3396, -3397, -3398)),
+            "starter blade and six distinct CA swords");
+        requests.clear();
+        ThemeArt.icon("Bosses","Bosses");
+        ThemeArt.icon("Raids","Raids");
+        check(requests.equals(List.of(7980,20997)), "KBD heads and Twisted bow");
+        ThemeArt.use(null);
+        for (int size : new int[]{18,26,30,32,48})
+        {
+            BufferedImage die = TrackerArt.emblem(size);
+            check(die.getRGB(0,0)==0 && die.getRGB(size/2,size/2)!=0,"transparent die outline");
+        }
+    }
+
+    private static void frame()
+    {
+        Rectangle initial = new Rectangle(32, 40, 834, 604);
+        Dimension min = new Dimension(650, 514);
+        check(BookFrame.bounds(initial,min,0,0,-10,20).equals(new Rectangle(22,60,834,604)), "drag title");
+        check(BookFrame.bounds(initial,min,-1,-1,400,400).equals(new Rectangle(216,130,650,514)),
+            "minimum size and anchored opposite corner");
+        check(BookFrame.bounds(initial,min,1,1,50,20).equals(new Rectangle(32,40,884,624)), "expand book");
+        TaskBook book = new TaskBook();
+        DisplayStyle[] style = {DisplayStyle.DASHBOARD};
+        BookFrame frame = new BookFrame(book, () -> style[0]);
+        frame.setSize(min);
+        frame.doLayout();
+        check(frame.getActionForKeyStroke(KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE,0)) != null, "escape binding");
+        JButton close = (JButton) frame.getComponent(1);
+        check(!book.getBounds().intersects(close.getBounds()) && book.getWidth()==640 && book.getHeight()==480,
+            "title controls outside the book");
+        BufferedImage image = new BufferedImage(min.width,min.height,BufferedImage.TYPE_INT_RGB);
+        Graphics2D graphics = image.createGraphics();
+        frame.paint(graphics);
+        int background = image.getRGB(10,13);
+        style[0] = DisplayStyle.DIARY;
+        frame.paint(graphics);
+        check(background != image.getRGB(10,13),"title changes with selected theme");
+        graphics.dispose();
     }
 
     private static void styles()
@@ -34,7 +90,8 @@ public final class StyleTest
             ConfigItem meta=method.getAnnotation(ConfigItem.class);
             if (meta!=null) check(keys.add(meta.keyName()),"unique config key");
         }
-        check(keys.size()==17,"all controls");
+        check(keys.size()==18,"all controls");
+        check(keys.contains("showCharacter") && config.showCharacter(), "display character requirements by default");
         check(keys.contains("hideCompleted") && !config.hideCompleted(), "include completed by default");
         check(ThemeArt.font(18, false, true).getSize() == 15, "large face measured in device-independent pixels");
         check(keys.containsAll(List.of("autoFill","style","overlay","alerts","blockDanger","capes")),"existing settings retained");
@@ -42,7 +99,9 @@ public final class StyleTest
             && config.progressionStyle()==DisplayStyle.COLLECTION_LOG, "defaults");
         check(config.style()==PanelStyle.COMPACT && config.overlayMode()==OverlayMode.LATEST && config.opacity()==85,"control defaults");
         check(config.blockDanger() && !config.capes() && !config.autoFill(),"opt in only");
+        artwork();
         ThemeArt.use(new PreviewArt());
+        frame();
         Gson gson=new Gson();
         for (int tier=1;tier<=7;tier++)
         {

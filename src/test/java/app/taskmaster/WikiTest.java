@@ -27,6 +27,7 @@ public final class WikiTest
         for (Page page : Page.ALL)
         {
             destination(Wiki.pageUrl(page, null));
+            check(Wiki.forKey(page.key).equals(Wiki.pageUrl(page, null)), "Grouped page target " + page.name);
             for (String source : page.sources.keySet())
                 destination(Wiki.forKey(page.sourceKey(source)));
         }
@@ -50,6 +51,9 @@ public final class WikiTest
         }
         check(Wiki.forKey("diary:falador:easy:done").endsWith("Falador_Diary#Easy"), "specific diary");
         check(Wiki.forKey("diary:lumbridge:medium").endsWith("Lumbridge_%26_Draynor_Diary#Medium"), "encoded ampersand");
+        check(Wiki.forKey("ca:task:0").endsWith("/Noxious_Foe"), "Exact CA title");
+        check(Wiki.forKey("ca:task:28").endsWith("/Defence%3F_What_Defence%3F"), "CA punctuation");
+        check(Wiki.forKey("ca:task:garbage").endsWith("Combat_Achievements"), "Unknown CA fallback");
         check(Wiki.forKey("ca:points").endsWith("Combat_Achievements"), "CA points");
         check(Wiki.forKey("level:AGILITY:66").endsWith("/Agility"), "skill history");
         check(Wiki.forKey("item:13576").endsWith("Special:Lookup?type=item&id=13576"), "item by ID");

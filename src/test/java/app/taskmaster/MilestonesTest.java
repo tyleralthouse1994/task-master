@@ -36,8 +36,8 @@ public final class MilestonesTest
         for (Goal g : out)
         {
             check(g.valid() && ids.add(g.id) && s.value(g.key) >= 0, "Missing or repeated goal " + g.id);
-            check(g.key.equals("ca:points") || (g.key.startsWith("diary:") && g.key.endsWith(":done")),
-                "Only CA points and complete regional diaries can roll");
+            check(g.key.startsWith("ca:task:") || (g.key.startsWith("diary:") && g.key.endsWith(":done")),
+                "Only named CAs and complete regional diaries can roll");
         }
         out.removeIf(g -> !g.category.equals(category));
         return out;
@@ -49,11 +49,30 @@ public final class MilestonesTest
             VarbitID.CA_THRESHOLD_HARD, VarbitID.CA_THRESHOLD_ELITE,
             VarbitID.CA_THRESHOLD_MASTER, VarbitID.CA_THRESHOLD_GRANDMASTER};
         int[] targets = {0, 0, 41, 169, 436, 1100, 1965, 2697};
-        int[] minimum = {0, 0, 3, 5, 10, 15, 20, 10};
-        int[] maximum = {0, 0, 5, 10, 20, 30, 40, 25};
+        int[] counts = {0, 0, 41, 64, 89, 166, 173, 122};
+        s.risk = true;
+        for (Quest quest : Quest.values()) s.totals.put("quest:" + quest.name(), 1);
+        for (net.runelite.api.Skill skill : Snapshot.SKILLS) s.totals.put("level:" + skill.name(), 99);
         s.members = true;
         check(read() && !read(), "Stable empty character");
         check(offers("Combat tasks").isEmpty(), "Beginner has no CA target");
+        List<Goal> all = CombatAchievements.all(s);
+        check(all.size() == 655, "All journal entries");
+        int[] totals = new int[8];
+        Set<String> titles = new HashSet<>();
+        for (Goal goal : all)
+        {
+            check(titles.add(goal.title) && s.value(goal.key) == 0, "Unique named entry " + goal.title);
+            totals[goal.tier]++;
+        }
+        check(java.util.Arrays.equals(counts, totals), "Tier distribution");
+        for (int id = 0; id < all.size(); id++) check(s.value("ca:task:" + id) == 0, "Flag read " + id);
+        vars.put(VarPlayerID.CA_TASK_COMPLETED_0, Integer.MIN_VALUE | 1);
+        vars.put(VarPlayerID.CA_TASK_COMPLETED_20, 1 << 14);
+        check(read() && s.value("ca:task:0") == 1 && s.value("ca:task:31") == 1
+            && s.value("ca:task:654") == 1 && s.value("ca:task:32") == 0,
+            "High, low and noncontiguous CA words");
+        check(!read(), "No repeated changes from signed words");
         for (int tier = 2; tier <= 7; tier++)
         {
             s.tier = tier;
@@ -63,15 +82,16 @@ public final class MilestonesTest
             bits.put(VarbitID.CA_POINTS, targets[tier - 1]);
             read();
             List<Goal> rolls = offers("Combat tasks");
-            check(rolls.size() == maximum[tier] - minimum[tier] + 1, "Full roll range");
+            check(!rolls.isEmpty(), "Available named rolls in each tier");
             for (int i = 0; i < rolls.size(); i++)
             {
-                check(rolls.get(i).amount == i + minimum[tier], "Allowed reward points");
+                Goal g = rolls.get(i);
+                check(g.tier == tier && g.amount == 1 && s.value(g.key) == 0, "Named and unfinished");
             }
             bits.put(VarbitID.CA_POINTS, target - 1);
             check(read(), "Point change refreshes rolls");
             rolls = offers("Combat tasks");
-            check(rolls.size() == 1 && rolls.get(0).amount == 1, "Capped at one");
+            check(!rolls.isEmpty() && rolls.get(0).amount == 1, "One achievement even near threshold");
             bits.put(VarbitID.CA_POINTS, target);
             read();
             check(offers("Combat tasks").isEmpty(), "Stop at threshold");
@@ -92,21 +112,27 @@ public final class MilestonesTest
         bits.put(VarbitID.CA_THRESHOLD_GRANDMASTER, 2600);
         read();
         check(!offers("Combat tasks").isEmpty(), "New game threshold supersedes fallback");
+        bits.put(VarbitID.CA_THRESHOLD_GRANDMASTER, 2570);
+        bits.put(VarbitID.GIM_GROUPSIZE, 2);
+        read();
+        check(CombatAchievements.all(s).size() == 632, "Duo excludes oversized teams");
+        bits.remove(VarbitID.GIM_GROUPSIZE);
         s.tier = 2;
         bits.put(VarbitID.CA_POINTS, 30);
         read();
         Goal first = offers("Combat tasks").get(0);
-        check(first.amount == 3, "First repeatable roll");
+        check(first.amount == 1 && first.tier == 2, "One Easy achievement");
         bits.put(VarbitID.CA_POINTS, 33);
         read();
-        check(offers("Combat tasks").get(0).amount == 3, "Another roll before threshold");
+        check(offers("Combat tasks").get(0).amount == 1, "Another roll before threshold");
         bits.put(VarbitID.CA_POINTS, 42);
         read();
         check(offers("Combat tasks").isEmpty(), "Bonus points carry forward");
         s.tier = 3;
-        check(offers("Combat tasks").get(0).amount == 5, "Reopens in Medium");
+        check(offers("Combat tasks").get(0).tier == 3, "Reopens in Medium");
         s.members = false;
         check(offers("Combat tasks").isEmpty(), "No members' rolls on free world");
+        for (Quest quest : Quest.values()) s.totals.remove("quest:" + quest.name());
     }
 
     private void diaries()
@@ -115,6 +141,7 @@ public final class MilestonesTest
         s.risk = true;
         s.tier = 1;
         check(offers("Diaries").isEmpty(), "Beginner has no diary requirement");
+        check(Milestones.allDiaries(s).size() == 48, "All ongoing, future and completed diary targets");
         s.tier = 2;
         check(offers("Diaries").stream().anyMatch(g -> g.title.equals("Complete the Easy Falador Diary")),
             "Whole Falador diary");

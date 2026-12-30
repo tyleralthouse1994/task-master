@@ -42,8 +42,12 @@ public interface TrackerConfig extends Config
     default boolean largerText() { return false; }
 
     @ConfigItem(keyName = "hideCompleted", name = "Hide completed", position = 5, section = APPEARANCE,
-        description = "Hide completed requirements, obtained items and maxed skills across all tiers. History stays available.")
+        description = "Hide finished tasks, requirements, obtained items and maxed skills across all tiers. History stays available.")
     default boolean hideCompleted() { return false; }
+
+    @ConfigItem(keyName = "showCharacter", name = "Show tier requirements", position = 6, section = APPEARANCE,
+        description = "Show level, combat, quest, diary and Combat Achievement requirements in each tier of Inspect.")
+    default boolean showCharacter() { return true; }
 
     @ConfigItem(keyName = "overlay", name = "Progress overlay", position = 0, section = OVERLAY,
         description = "Show active tasks over the game.")

@@ -23,13 +23,13 @@ final class Page
     Page(String category, String name, Set<Integer> ids, int... targets)
     {
         this.category = category;
-        this.name = name;
+        this.name = Goal.cleanTitle(name);
         key = "log:" + category + ":" + name;
         this.ids = new LinkedHashSet<>(ids);
         this.ids.removeIf(CapeProgress::isCape);
         if (!category.equals("Pets")) this.ids.removeAll(LogData.PETS);
         if (!category.equals("Jars")) this.ids.removeAll(LogData.JARS);
-        sources.put(name, this.ids);
+        sources.put(this.name, this.ids);
         System.arraycopy(targets, 0, this.targets, 1, 6);
     }
 

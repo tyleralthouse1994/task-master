@@ -24,6 +24,7 @@ public final class OfflinePreview extends JPanel
     final JCheckBox capes = toggle("Capes",false);
     final JCheckBox blocked = toggle("Block Wilderness",true);
     final JCheckBox missing = toggle("Hide completed", false);
+    final JCheckBox character = toggle("Tier requirements", true);
     final JButton advance = button("Simulate +1");
     final JButton reset = button("Reset");
     final JLabel status = new JLabel();
@@ -54,7 +55,7 @@ public final class OfflinePreview extends JPanel
         JLabel title = new JLabel("OFFLINE TEST");
         title.setForeground(GOLD); title.setFont(font(12,true));
         head.add(title);
-        head.add(stage); head.add(automatic); head.add(capes); head.add(blocked); head.add(missing);
+        head.add(stage); head.add(automatic); head.add(capes); head.add(blocked); head.add(missing); head.add(character);
         reset.setBackground(TRACK);reset.setForeground(PAPER);
         head.add(reset);
         add(head,BorderLayout.NORTH);
@@ -88,6 +89,7 @@ public final class OfflinePreview extends JPanel
         layout.addActionListener(e -> sidebar.style((PanelStyle) layout.getSelectedItem()));
         automatic.addActionListener(e -> tick("Board preference updated."));
         missing.addActionListener(e -> tick("Changed visibility of completed goals."));
+        character.addActionListener(e -> tick("Changed visibility of character requirements."));
         blocked.addActionListener(e -> tick("Wilderness task preference updated."));
         capes.addActionListener(e -> tick("Optional cape tasks only appear in Grandmaster."));
         advance.addActionListener(e ->
@@ -151,7 +153,7 @@ public final class OfflinePreview extends JPanel
         int previous=player.tier;
         board.refreshCatalog();
         java.util.List<Goal> done=board.tick(player,System.currentTimeMillis());
-        TrackerView next=new TrackerView(player,board,missing.isSelected());
+        TrackerView next=new TrackerView(player,board,missing.isSelected(),character.isSelected());
         sidebar.present(next,null);
         guide.present(next);
         options.present(next);
@@ -285,7 +287,7 @@ public final class OfflinePreview extends JPanel
                 System.out.println("Offline panel passed. All seven tiers, roll, simulated credit, promotion and final capes.");
                 return;
             }
-            JFrame frame=new JFrame(TrackerPanel.DISPLAY_NAME+" 5.1.3  /  Offline test character");
+            JFrame frame=new JFrame(TrackerPanel.DISPLAY_NAME+" 5.1.4  /  Offline test character");
             frame.setIconImage(TrackerArt.emblem(32));
             frame.setDefaultCloseOperation(WindowConstants.EXIT_ON_CLOSE);
             frame.setContentPane(preview);

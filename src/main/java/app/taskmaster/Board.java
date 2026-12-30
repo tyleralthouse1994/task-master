@@ -22,7 +22,7 @@ final class Board
     static final class Finish
     {
         final String id;
-        final String title;
+        String title;
         final String category;
         final String unit;
         final int amount;
@@ -116,6 +116,21 @@ final class Board
     {
         this.save = save;
         this.random = random;
+        for (List<Assignment> list : List.of(save.active, save.parked, save.disabled))
+        {
+            for (Assignment a : list)
+            {
+                Goal clean = a.goal.cleanTitle();
+                dirty |= clean != a.goal;
+                a.goal = clean;
+            }
+        }
+        for (Finish f : save.history)
+        {
+            String clean = Goal.cleanTitle(f.title);
+            dirty |= !clean.equals(f.title);
+            f.title = clean;
+        }
         if (save.version == 1)
         {
             // Old boards could contain XP, boss counts and partial diary objectives.
@@ -230,6 +245,7 @@ final class Board
     private static boolean overlap(Goal a, Goal b)
     {
         if (a.key.equals(b.key)) return true;
+        if (a.category.equals(CombatAchievements.CATEGORY) && b.category.equals(CombatAchievements.CATEGORY)) return true;
         if (a.category.equals("Capes") && b.category.equals("Capes")) return true;
         if (a.key.startsWith("log:") && b.key.startsWith("log:"))
         {
@@ -312,6 +328,12 @@ final class Board
         }
         for (Assignment a : new ArrayList<>(save.active))
         {
+            Goal detail = s.combatDetails.get(a.goal.key);
+            if (detail != null && !detail.detail.equals(a.goal.detail))
+            {
+                a.goal = detail;
+                dirty = true;
+            }
             int last = a.previous;
             boolean restricted = a.restricted;
             boolean moved = a.observe(s, save.pending.getOrDefault(a.goal.key, List.of()));
@@ -356,6 +378,23 @@ final class Board
             for (Assignment a : new ArrayList<>(save.active))
             {
                 Goal g = a.goal;
+                // Keep the progress of an existing points assignment until it
+                // finishes. Replace untouched legacy rolls only once a real
+                // named task is available, even with automatic rolling off.
+                if (s.members && g.key.equals("ca:points") && CombatAchievements.needed(s))
+                {
+                    if (a.progress > 0) continue;
+                    List<Goal> replacements = new ArrayList<>();
+                    for (Goal candidate : pool)
+                        if (candidate.key.startsWith("ca:task:")) replacements.add(candidate);
+                    if (!replacements.isEmpty())
+                    {
+                        int index = save.active.indexOf(a);
+                        save.active.set(index, new Assignment(replacements.get(random.nextInt(replacements.size())), s));
+                        dirty = true;
+                        continue;
+                    }
+                }
                 if (pool.stream().anyMatch(o -> o.key.equals(g.key))
                     && !(g.category.equals("Pets") && g.tier == 3 && s.tier != 3)) continue;
                 if (!s.members && !a.temporary && save.parked.size() < SIZE) save.parked.add(a);
@@ -400,8 +439,8 @@ final class Board
 
     private Goal pick(Snapshot s)
     {
-        // First choose a category, then a task so that large journals and CA
-        // amount variants cannot crowd out a single remaining requirement.
+        // First choose a category, then a task. A large journal
+        // cannot crowd out a single remaining requirement.
         Map<String, List<Goal>> groups = new LinkedHashMap<>();
         for (Goal g : pool)
             if (available(g)) groups.computeIfAbsent(g.category, k -> new ArrayList<>()).add(g);

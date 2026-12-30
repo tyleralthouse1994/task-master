@@ -23,7 +23,7 @@ final class Catalog
             LogGoals.offer(s, out);
         }
         if (capes) CapeProgress.offer(s, out, rng);
-        out.removeIf(g -> g.tier > s.tier || !g.valid() || Assignment.read(s, g.key) < 0
+        out.removeIf(g -> (g.tier > s.tier && !g.key.startsWith("ca:task:")) || !g.valid() || Assignment.read(s, g.key) < 0
             || s.filter != null && s.filter.excludes(s, g.key));
         return out;
     }

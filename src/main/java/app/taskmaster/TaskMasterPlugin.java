@@ -339,7 +339,8 @@ public class TaskMasterPlugin extends Plugin
             board.capes = config.capes();
             ready = false;
         }
-        boolean refresh = !ready || (latest != null && latest.hideCompleted != config.hideCompleted())
+        boolean refresh = !ready || (latest != null && (latest.hideCompleted != config.hideCompleted()
+            || latest.showCharacter != config.showCharacter()))
             || logChanged || board.requested || reader.changed || ++sinceRefresh >= 50;
         if (refresh)
         {
@@ -371,7 +372,7 @@ public class TaskMasterPlugin extends Plugin
             {
                 setPin(null);
             }
-            display(new TrackerView(reader.state, board, config.hideCompleted()), null);
+            display(new TrackerView(reader.state, board, config.hideCompleted(), config.showCharacter()), null);
         }
         boolean advanced = previous != null && previous.logSynced && reader.state.synced
             && previous.risk == reader.state.risk

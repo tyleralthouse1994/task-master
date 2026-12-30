@@ -158,7 +158,7 @@ final class LogGoals
             case "Trouble Brewing": return s.done(Quest.CABIN_FEVER) && s.level(Skill.COOKING) >= 40;
             case "Vale Totems": return s.done(Quest.VALE_TOTEMS) && s.level(Skill.FLETCHING) >= 20;
             case "Volcanic Mine": return s.done(Quest.BONE_VOYAGE) && s.level(Skill.MINING) >= 50;
-            case "Aerial Fishing, excluding Angler": return s.level(Skill.FISHING) >= 43 && s.level(Skill.HUNTER) >= 35;
+            case "Aerial Fishing": return s.level(Skill.FISHING) >= 43 && s.level(Skill.HUNTER) >= 35;
             case "Hunter Guild": return s.done(Quest.CHILDREN_OF_THE_SUN) && s.level(Skill.HUNTER) >= 46;
             case "Colossal Wyrm Agility": return s.done(Quest.CHILDREN_OF_THE_SUN) && s.level(Skill.AGILITY) >= 50;
             case "Tormented Demons": return s.done(Quest.WHILE_GUTHIX_SLEEPS);

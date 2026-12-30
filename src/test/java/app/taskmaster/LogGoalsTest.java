@@ -42,6 +42,23 @@ public class LogGoalsTest
 
     public static void main(String...args)
     {
+        String aerial = "log:Miscellaneous:Aerial Fishing, excluding Angler";
+        String forestry = "log:Miscellaneous:Forestry, excluding Lumberjack";
+        check(Page.OWNER.get(aerial).name.equals("Aerial Fishing") && Page.POOLS.get(aerial).size()==5,
+            "preserve Aerial Fishing key and eligible items");
+        check(Page.OWNER.get(forestry).name.equals("Forestry") && Page.POOLS.get(forestry).size()==19,
+            "preserve Forestry key and eligible items");
+        check(Wiki.forKey(aerial).endsWith("/Aerial_fishing") && Wiki.forKey(forestry).endsWith("/Forestry"),
+            "clean Wiki destinations");
+        Snapshot fisher=Fixtures.sample(4);
+        fisher.totals.put("level:FISHING",42);
+        fisher.totals.put("level:HUNTER",35);
+        List<Goal> fish=new ArrayList<>();
+        LogGoals.offer(fisher,fish);
+        check(fish.stream().noneMatch(g->g.key.equals(aerial)),"retain Fishing requirement");
+        fisher.totals.put("level:FISHING",43);
+        fish.clear(); LogGoals.offer(fisher,fish);
+        check(fish.stream().anyMatch(g->g.key.equals(aerial)&&g.title.equals("Aerial Fishing")),"clean roll caption");
         check(LogGoals.quota("Hard",90,100,10,4)==1,"90 percent");
         check(LogGoals.quota("Hard",0,100,4,3)==4,"remaining");
         check(LogGoals.quota("Beginner",0,15,12,3)==3,"beginner cap");

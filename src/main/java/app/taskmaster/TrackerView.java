@@ -33,7 +33,9 @@ final class TrackerView
     final int tier;
     final int total;
     final int combat;
-    final int completed;
+    final int rollsCompleted;
+    final TaskIndex tasks;
+    final boolean showCharacter;
     final int eligible;
     final int parked;
     final String name;
@@ -54,6 +56,12 @@ final class TrackerView
 
     TrackerView(Snapshot s, Board board, boolean hideCompleted)
     {
+        this(s, board, hideCompleted, true);
+    }
+
+    TrackerView(Snapshot s, Board board, boolean hideCompleted, boolean showCharacter)
+    {
+        this.showCharacter = showCharacter;
         this.hideCompleted = hideCompleted;
         name = s.name;
         logged = s.logged == null ? java.util.Set.of() : java.util.Set.copyOf(s.logged);
@@ -82,7 +90,8 @@ final class TrackerView
             String id = "level:" + skill.name();
             stats.put(id, s.value(id));
         }
-        completed = board.save.completed;
+        rollsCompleted = board.save.completed;
+        tasks = new TaskIndex(s, capes);
         parked = board.save.parked.size();
         eligible = board.pool().size();
         history = List.copyOf(board.save.history);
@@ -95,6 +104,19 @@ final class TrackerView
         {
             groups.computeIfAbsent(g.category, k -> new ArrayList<>()).add(g);
         }
+    }
+
+    /** The optional character block always describes the inspected tier,
+     * including unchanged thresholds. It never changes the promotion rules. */
+    List<Progress.Check> inspectChecks(int rank)
+    {
+        List<Progress.Check> checks = new ArrayList<>();
+        if (showCharacter)
+            for (Progress.Check c : ranks[rank].checks)
+                if ("Character".equals(c.category)) checks.add(c);
+        for (Progress.Check c : tierChecks(rank))
+            if (!"Character".equals(c.category)) checks.add(c);
+        return checks;
     }
 
     /** Rank gates include all lower tiers. Inspecting a tier shows only its

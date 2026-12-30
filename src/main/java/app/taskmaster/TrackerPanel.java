@@ -180,14 +180,16 @@ final class TrackerPanel extends JPanel
         if (window == null || !window.isDisplayable())
         {
             Window owner = SwingUtilities.getWindowAncestor(this);
-            window = new JDialog(owner, title + "  /  Tasks");
+            window = new JDialog(owner, title);
+            window.setUndecorated(true);
+            window.getRootPane().setWindowDecorationStyle(javax.swing.JRootPane.NONE);
             window.setIconImage(TrackerArt.emblem(32));
             window.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
             book = new TaskBook();
             book.appearance(progression, larger);
-            window.setContentPane(book);
-            window.setMinimumSize(new Dimension(640, 480));
-            window.setSize(824, 570);
+            window.setContentPane(new BookFrame(book, () -> progression));
+            window.setMinimumSize(new Dimension(650, 514));
+            window.setSize(834, 604);
             window.setLocationRelativeTo(owner);
         }
         book.present(view);
@@ -268,6 +270,7 @@ final class TrackerPanel extends JPanel
         this.progression = progression;
         this.larger = larger;
         if (book != null) book.appearance(progression, larger);
+        if (window != null) window.repaint();
         if (embedded != null) embedded.appearance(progression, larger);
         dimensions();
         body.refresh();
@@ -278,7 +281,7 @@ final class TrackerPanel extends JPanel
     void repaintArt()
     {
         repaint();
-        if (book != null) book.repaint();
+        if (window != null) window.repaint();
         if (embedded != null) embedded.repaint();
     }
 

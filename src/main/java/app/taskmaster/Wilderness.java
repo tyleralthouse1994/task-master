@@ -115,6 +115,7 @@ final class Wilderness
 
     boolean excludes(Snapshot s, String key)
     {
+        if (key.startsWith("ca:task:")) return CombatAchievements.excluded(s, key);
         if (key.startsWith("diary:")) return Milestones.excludedDiary(s, key);
         if (key.startsWith("log:"))
         {

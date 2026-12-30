@@ -1,5 +1,6 @@
 package app.taskmaster;
 
+import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
@@ -109,8 +110,6 @@ final class Milestones
         VarbitID.CA_TIER_STATUS_ELITE, VarbitID.CA_TIER_STATUS_MASTER, VarbitID.CA_TIER_STATUS_GRANDMASTER
     };
     private static final int[] REFERENCE = {0, 0, 41, 169, 436, 1100, 1965, 2697};
-    private static final int[] MIN_POINTS = {0, 0, 3, 5, 10, 15, 20, 10};
-    private static final int[] MAX_POINTS = {0, 0, 5, 10, 20, 30, 40, 25};
 
     private Milestones() {}
 
@@ -187,6 +186,7 @@ final class Milestones
     {
         boolean changed = AchievementBook.readCounters(bits, vars, s);
         changed |= SafeCombat.read(s, vars);
+        changed |= update(s, "ca:group", bits.applyAsInt(VarbitID.GIM_GROUPSIZE));
         int tiers = 0;
         for (Region region : REGIONS)
         {
@@ -298,21 +298,25 @@ final class Milestones
                 guide.detail(), region.complete[i], 1, "diary"));
         }
 
-        int points = s.value("ca:points");
-        int left = requiredPoints(s, s.tier) - points;
-        if (points < 0 || left <= 0) return;
+        CombatAchievements.offer(s, out);
+    }
 
-        // The board picks one amount and freezes its baseline. Alternatives share
-        // one counter, so the same points can never finish two CA rolls at once.
-        int max = Math.min(left, MAX_POINTS[s.tier]);
-        for (int n = Math.min(left, MIN_POINTS[s.tier]); n <= max; n++)
+    /** Include completed diaries while respecting each region's earlier access gates. */
+    static List<Goal> allDiaries(Snapshot s)
+    {
+        List<Goal> out = new ArrayList<>();
+        for (Region region : REGIONS)
         {
-            String unit = n == 1 ? "point" : "points";
-            out.add(new Goal("ca:points:" + n, "Combat tasks", s.tier,
-                "Earn " + n + " Combat Achievement " + unit,
-                !s.risk && s.tier == 7 ? "Earn points toward your safe Grandmaster target."
-                    : "Any difficulty counts toward the " + Snapshot.TIERS[s.tier] + " reward tier.",
-                "ca:points", n, unit));
+            if (!s.risk && region.wilderness) continue;
+            for (int i = 0; i < region.complete.length; i++)
+            {
+                boolean complete = s.value(region.complete[i]) == 1;
+                AchievementBook.Guidance guide = guidance(s, region, i);
+                if (!complete && blocked(s, guide)) break;
+                out.add(new Goal(region.task[i], "Diaries", i + 2, "Complete the " + name(region, i),
+                    complete ? "This diary is complete." : guide.detail(), region.complete[i], 1, "diary"));
+            }
         }
+        return out;
     }
 }

@@ -20,6 +20,7 @@ final class CharacterReader
 
     final Snapshot state = new Snapshot();
     private int cursor;
+    private int combatCursor;
     private boolean initial = true;
     private int remaining;
     boolean changed;
@@ -84,6 +85,7 @@ final class CharacterReader
         changed |= Encounters.read(client, s);
         for (Assignment a : board.save.active)
         {
+            if (a.goal.key.startsWith("ca:task:")) CombatAchievements.describe(client, s, a.goal.key);
             if (a.goal.key.startsWith("quest:"))
             {
                 String id = a.goal.key.substring("quest:".length());
@@ -96,6 +98,15 @@ final class CharacterReader
                     }
                 }
             }
+        }
+        // Read eight local journal descriptions per tick just once. Refresh
+        // the published list in batches, avoiding per-tick Swing rebuilds.
+        if (combatCursor < CombatAchievements.COUNT)
+        {
+            int end = Math.min(combatCursor + 8, CombatAchievements.COUNT);
+            while (combatCursor < end)
+                CombatAchievements.describe(client, s, CombatAchievements.JOURNAL.get(combatCursor++).goal.key);
+            changed |= combatCursor == CombatAchievements.COUNT || combatCursor % 160 == 0;
         }
         int budget = remaining > 0 ? 32 : 3;
         for (int i = 0; i < budget; i++)

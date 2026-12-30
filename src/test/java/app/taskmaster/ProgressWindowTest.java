@@ -126,6 +126,21 @@ public final class ProgressWindowTest
                     JButton tab = button(book,title);
                     check(!tab.isOpaque() && !tab.isContentAreaFilled(), "transparent header");
                 }
+                String character = style == DisplayStyle.DASHBOARD ? "Combat level" : "Character";
+                check(find(book,character)!=null,"character targets available");
+                if (style != DisplayStyle.DASHBOARD) click(book,"Character");
+                for (String requirement : List.of("Quest points","Combat Achievement points","Combat level","Diaries through Medium"))
+                    check(find(book,requirement)!=null,"visible requirement " + requirement);
+                click(book,"Master");
+                for (String requirement : List.of("Quests and miniquests","Combat Achievement points","Combat level","Diaries through Elite"))
+                    check(find(book,requirement)!=null,"full master requirements " + requirement);
+                book.present(new TrackerView(s,board,false,false));
+                arrange(book);
+                check(find(book,character)==null && find(book,"Combat Achievement points")==null,"hidden character block");
+                click(book,"Medium");
+                book.present(v);
+                arrange(book);
+                check(find(book,character)!=null,"character toggle restored");
                 click(book,"Bosses");
                 hitRow(book,"Barrows");
                 click(book,"Barrows");

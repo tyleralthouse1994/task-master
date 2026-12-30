@@ -138,6 +138,31 @@ final class CapeProgress
         return track == null ? -1 : track.total(s);
     }
 
+    /** A shared cape is one lifetime target, even when two modes can advance it. */
+    static void addTargets(Snapshot s, TaskIndex index)
+    {
+        for (Track track : TRACKS)
+        {
+            String key = track.modes[0].key;
+            if (s.filter != null && s.filter.excludes(s, key)) continue;
+            int have = track.total(s);
+            for (int i = 0; i < track.items.length; i++)
+                if (s.logged != null && s.logged.contains(track.items[i])) have = Math.max(have,track.steps[i]);
+            String title = track.modes[0].title;
+            if (track.modes.length > 1) title = title.substring(0,title.indexOf(" · "));
+            boolean lms = track.id.equals("lms");
+            for (int need : track.steps)
+            {
+                String unit = lms ? (need == 1 ? "win" : "wins") : "clears";
+                index.add(new Goal("cape:" + track.id + ":" + need, "Capes", 7,
+                    title + " · " + Catalog.num(need) + " " + unit,
+                    lms ? "Work toward the next win cape. Open the LMS scoreboard to sync wins."
+                        : "Work toward this cape in small rolls. Eligible modes share the lifetime target.",
+                    key, need, unit), have);
+            }
+        }
+    }
+
     static void offer(Snapshot s, List<Goal> out, Random rng)
     {
         if (s.tier != 7 || !s.members || s.logged == null) return;

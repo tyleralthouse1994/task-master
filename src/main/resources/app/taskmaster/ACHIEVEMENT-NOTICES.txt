@@ -1,11 +1,18 @@
 Achievement reference data
 
-The client supplies Combat Achievement points, character-specific reward
+The client supplies Combat Achievement flags, points, character-specific reward
 thresholds and whole-region diary completion flags. Individual diary flags
 are used only for prerequisite guidance. Old School RuneScape is a trademark
 of Jagex Ltd.
 
 https://github.com/runelite/runelite/tree/master/runelite-api/src/main/java/net/runelite/api/gameval
+
+Combat Achievement names, completion bit indices, journal order, difficulty,
+encounters and group-size restrictions in CombatData come from Jagex game
+cache 243, archived by OpenRS2 as cache 2807 (enums 3981–3986, config
+groups 8 and 34). Descriptions come from the player's local client cache.
+
+https://archive.openrs2.org/caches/runescape/2807
 
 Skill thresholds and quest prerequisites were
 cross-checked against factual entries from Old School RuneScape Wiki contributors

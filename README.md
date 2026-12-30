@@ -1,16 +1,26 @@
 # Task Master
 
-A RuneLite task roller for Old School RuneScape. Roll one task at a time and work on up to three at once. The board follows the character’s levels, journal, regional diaries, Combat Achievement points and Collection Log.
+A RuneLite task roller for Old School RuneScape. Roll one task at a time and work on up to three at once. The board follows the character’s levels, journal, regional diaries, individual Combat Achievements and Collection Log.
 
-![Mixed styles in the standalone tester](docs/styles.png)
+![Sidebar and task catalogue with a simulated account](docs/styles.png)
 
 ## Play
 
-1. Open the scroll with the green check mark after logging in on a regular world. The plugin reads each character separately. A new player can receive the Tutorial Island introduction.
+1. Open the die icon after logging in on a regular world. The plugin reads each character separately. A new player can receive the Tutorial Island introduction.
 2. Once your stats appear, open your own Collection Log and click **Search**. Leave the search field blank for a few seconds. The sidebar shows the game total and how many item IDs arrived. If the scan stalls, click **Back**, then **Search** to restart it. You can also do this to refresh a missing unlock.
 3. Click **Roll a task**. Click again to fill additional slots. Play normally. Each task finishes when the client reports enough new progress. Click an assignment to expand its details.
-4. Open **Progress** and choose a tier. Each tab shows requirements that start or increase in that tier. Selecting another tier keeps your category, even when that tier has no new goals there. Click anywhere on a requirement row to inspect it. **Tasks** shows the current roll pool, **Skills** shows base levels and **History** keeps the last 14 completions and a lifetime count.
-5. Click **Wiki** on a task, history entry or collection page to open the Old School RuneScape Wiki. Item icons in the grid, character requirements and skill cards link directly to their pages. A points goal links to the corresponding overview. A named diary or quest opens its own guide.
+4. Open **Progress** and choose a tier. Each tab shows requirements that start or increase in that tier. Selecting another tier keeps your category, even when that tier has no new goals there. Click anywhere on a requirement row to inspect it. **Skills** shows base levels and **History** keeps the last 14 completed rolls and a lifetime roll count.
+5. Click **Wiki** on a task, history entry or collection page to open the Old School RuneScape Wiki. Item icons in the grid, character requirements and skill cards link directly to their pages. A named Combat Achievement, diary or quest opens its own guide.
+
+## Browse tasks
+
+**Tasks** opens on **All tiers**. Pick a tier to browse just that difficulty, or choose **Current pool** to see the rolls available under current access rules. Combine the tier and category filters with search. Completed goals have green text and a check. **Appearance → Hide completed** removes them across views.
+
+**Tasks completed** credits goals already met on this character. The fraction covers every tier, even when you filter the list. It counts named achievements, quests and miniquests, regional diaries, level and quest-point milestones, and new or increased Collection Log targets. Individual skill rolls contribute to total-level milestones and the final goal of 99 in each skill. Repeated rolls toward the same goal do not add extra entries. A pet in Medium also satisfies the first Hard pet target. Optional cape milestones appear only when enabled. The available catalogue varies with account exemptions and the Wilderness setting. A question mark means a reading is still missing.
+
+**Combat tasks** are ordered by in-game difficulty. Only one named achievement can be active at a time. Completing a different achievement updates your journal and reward points without completing the assigned task. New CA rolls pause when the tier’s points requirement is met. A partially completed points roll from a previous version keeps its progress until finished.
+
+## Progression
 
 Every requirement to finish the current tier must be met. Existing progress counts before the first roll. The first unfinished tier is the active tier. The sidebar percentage is the fraction of that tier’s requirements you have met. Page counts still use the full target for that tier. A single remaining named item can hold a high-level account in Beginner. The checklist shows why.
 
@@ -39,6 +49,7 @@ Open the RuneLite plugin configuration, search for **Task Master** and select it
 | Progression | Collection Log | Checklist, item grid or character overview |
 | Sidebar layout | Compact list | Choose Compact list, Focus or Progress rings within any style |
 | Larger text | Off | Use a larger, scalable typeface on all three views |
+| Show tier requirements | On | Include the full character requirements for the inspected tier, including unchanged targets. This setting only affects the display. |
 | Hide completed | Off | Hide satisfied goals, finished categories, obtained items and level 99 skills across all tiers and styles. History remains available. |
 
 The **Overlay** section controls visibility separately from appearance. **Show** defaults to Latest progress. Select **All active** for up to three tasks. For **Pinned task**, right-click a task to pin or unpin it, or click the card and choose **Pin**. When no pin is active, the overlay follows the latest progress. Pins are saved per character. The two visibility switches hide the overlay while fighting or banking. Background opacity defaults to 85%.
@@ -48,7 +59,7 @@ Style settings follow the active RuneLite settings profile. Character progress a
 ## Tasks and notifications
 
 - **Keep three tasks active** automatically fills openings. The default is one roll per click.
-- **Block Wilderness and dangerous PvP** starts checked in 5.1.3, including on upgrade. Uncheck it to opt in. The new switch replaces the previous permission to include dangerous tasks. It pauses affected assignments and removes dangerous requirements from Task Master’s own ranks, including inaccessible quest chains, diary goals and outstanding Grandmaster combat points. Restoring them may change your displayed tier. Your real stats, game log and history stay intact.
+- **Block Wilderness and dangerous PvP** starts checked. Uncheck it to opt in. It pauses affected assignments and removes dangerous requirements from Task Master’s own ranks, including inaccessible quest chains, diary goals and outstanding Grandmaster combat points. Restoring them may change your displayed tier. Your real stats, game log and history stay intact.
 - A shared drop with a safe source can still count. Safe PvP minigames such as Last Man Standing remain available. The game can assign a Wilderness step on a clue. Skip that scroll and pursue the same reward from another one. Task Master cannot control game-generated steps or prevent travel into the Wilderness.
 - **Optional Grandmaster capes** adds short raid and competitive LMS goals. Open the Ferox LMS scoreboard to update wins. These goals never affect promotion.
 - **Task completed** and **Tier advanced** control notifications independently. Sound effects are optional and start off.
@@ -63,7 +74,7 @@ The plugin uses RuneLite profile configuration for task history, active progress
 
 ## Development
 
-Version 5.1.3 targets Java 11 and was tested with JDK 17 against RuneLite 1.13.10. The project includes the Gradle 8.14.3 wrapper. The build uses the latest RuneLite release by default. The following commands pin the tested API.
+Version 5.1.4 targets Java 11 and was tested with JDK 17 against RuneLite 1.13.10. The project includes the Gradle 8.14.3 wrapper. The build uses the latest RuneLite release by default. The following commands pin the tested API.
 
 ```text
 gradlew.bat -PclientVersion=1.13.10 clean check jar

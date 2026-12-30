@@ -1,6 +1,6 @@
 # OSRS task progression
 
-**Task Master 5.1.3**
+**Task Master 5.1.4**
 
 RuneLite plugin specification for seven progression tiers. The tables describe the requirements to **finish** each tier. Grandmaster is the final tier. The tables show cumulative targets with the full catalog enabled. In the progression window each tier displays only the targets it introduces or increases. With **Block Wilderness and dangerous PvP** checked, the plugin excludes dangerous requirements and their inaccessible prerequisites from its targets. The account’s actual progression remains unchanged.
 
@@ -71,19 +71,21 @@ Sync each character’s in-game progress before rolling. Credit previous unlocks
 
 ### Character milestones
 
-| Finish | Total level | Combat | Quest progress | Diaries through | Combat Achievement points | Points per roll |
-|---|---:|---:|---|---|---:|---:|
-| Beginner | 200 | 20 | 10 QP | — | — | — |
-| Easy | 500 | 50 | 50 QP | Easy | 41 | 3–5 |
-| Medium | 1,100 | 75 | 100 QP | Medium | 169 | 5–10 |
-| Hard | 1,600 | 100 | 200 QP | Hard | 436 | 10–20 |
-| Elite | 2,100 | 120 | 300 QP | Elite | 1,100 | 15–30 |
-| Master | 2,300 | 126 | All quests and miniquests | All | 1,965 | 20–40 |
-| Grandmaster | Every skill at 99 | 126 | All quests and miniquests | All | Full completion | 10–25 |
+| Finish | Total level | Combat | Quest progress | Diaries through | Combat Achievement points |
+|---|---:|---:|---|---|---:|
+| Beginner | 200 | 20 | 10 QP | — | — |
+| Easy | 500 | 50 | 50 QP | Easy | 41 |
+| Medium | 1,100 | 75 | 100 QP | Medium | 169 |
+| Hard | 1,600 | 100 | 200 QP | Hard | 436 |
+| Elite | 2,100 | 120 | 300 QP | Elite | 1,100 |
+| Master | 2,300 | 126 | All quests and miniquests | All | 1,965 |
+| Grandmaster | Every skill at 99 | 126 | All quests and miniquests | All | Full completion |
 
 Roll whole regional diaries, such as the Easy Falador Diary. Quest tasks can award a quantity of quest points or target a specific unfinished quest. Miniquests are occasional tasks that become more frequent at higher tiers. Stop general quest-point rolls at the threshold. Still show prerequisites for unfinished requirements, including the quest cape emote for the Elite Lumbridge & Draynor Diary. Stop individual skill rolls at level 99.
 
-Use the character’s corresponding in-game Combat Achievement reward tier. Points earned across difficulties count, including points earned early. The numbers above are cumulative reference values. Follow future in-game threshold changes and applicable account exemptions. Cap each roll at the remaining points.
+Use the character’s corresponding in-game Combat Achievement reward tier. Points earned across difficulties count, including points earned early. The numbers above are cumulative reference values. Follow future in-game threshold changes and applicable account exemptions. When the current tier needs points, roll one unfinished named Combat Achievement of the corresponding difficulty. Only completing that specific achievement finishes the roll. The board permits one active CA at a time. When the points target is met, new CA rolls pause until the next tier. Beginner has no CA rolls.
+
+The board checks access and prefers the current difficulty, using lower difficulties when the current tier has no eligible task. When all allowed achievements through the current tier are complete and a point deficit remains, it may offer a task one difficulty higher. For example, blocking the Wilderness can leave just 40 Easy points available toward a 41-point target.
 
 ### Required collection slots and unlocks
 
@@ -183,7 +185,7 @@ Scorpia and Chaos Fanatic first appear during Elite. Master requires every eligi
 | Rooftop Agility | 1 | 3 | 7 | 7 | 7 | 7 |
 | Motherlode Mine | — | 2 | 4 | 6 | 6 | 6 |
 | Camdozaal | — | 3 | 10 | 10 | 10 | 10 |
-| Forestry, excluding Lumberjack | — | 1 | 5 | 13 | 17 | 19 |
+| Forestry | — | 1 | 5 | 13 | 17 | 19 |
 | Chompy bird hats | — | 2 | 6 | 12 | 16 | 18 |
 | Creature Creation | — | 1 | 7 | 7 | 7 | 7 |
 | Warriors' Guild defenders | — | — | 7 | 8 | 8 | 8 |
@@ -194,7 +196,7 @@ Scorpia and Chaos Fanatic first appear during Elite. Master requires every eligi
 | Fossil Island notes | — | — | 2 | 10 | 10 | 10 |
 | Ancient pages | — | — | — | 8 | 18 | 26 |
 | Monkey backpacks | — | — | — | 3 | 5 | 6 |
-| Aerial Fishing, excluding Angler | — | — | — | 1 | 3 | 4 |
+| Aerial Fishing | — | — | — | 1 | 3 | 4 |
 | Shooting Stars, Celestial ring | — | — | — | 1 | 1 | 1 |
 | Hunter Guild | — | — | — | 2 | 4 | 5 |
 | Sea Treasures | — | — | — | 3 | 8 | 12 |

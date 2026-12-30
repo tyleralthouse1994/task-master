@@ -24,6 +24,21 @@ final class Goal
         this.unit = unit;
     }
 
+    // These old captions are also part of saved objective IDs. Change the
+    // visible text only, including for assignments rolled before this update.
+    static String cleanTitle(String title)
+    {
+        if ("Aerial Fishing, excluding Angler".equals(title)) return "Aerial Fishing";
+        if ("Forestry, excluding Lumberjack".equals(title)) return "Forestry";
+        return title;
+    }
+
+    Goal cleanTitle()
+    {
+        String display = cleanTitle(title);
+        return display.equals(title) ? this : new Goal(id, category, tier, display, detail, key, amount, unit);
+    }
+
     boolean valid()
     {
         return id != null && !id.isBlank() && category != null && title != null && detail != null

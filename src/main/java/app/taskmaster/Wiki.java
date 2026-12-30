@@ -32,9 +32,9 @@ final class Wiki
         Map.entry("Stronghold fragments", "Skull sceptre"), Map.entry("Defenders through rune", "Defender"),
         Map.entry("Dark totem pieces", "Dark totem"), Map.entry("Other boat paints", "Boat paint"),
         Map.entry("Champion scrolls", "Champion's scroll"), Map.entry("Camdozaal", "Ruins of Camdozaal"),
-        Map.entry("Forestry, excluding Lumberjack", "Forestry"), Map.entry("Chompy bird hats", "Chompy bird hunting"),
+        Map.entry("Chompy bird hats", "Chompy bird hunting"),
         Map.entry("Fossil Island notes", "Fossil island note"), Map.entry("Ancient pages", "My notes"),
-        Map.entry("Monkey backpacks", "Monkey (item)"), Map.entry("Aerial Fishing, excluding Angler", "Aerial fishing"),
+        Map.entry("Monkey backpacks", "Monkey (item)"), Map.entry("Aerial Fishing", "Aerial fishing"),
         Map.entry("Hunter Guild", "Hunters' Guild"), Map.entry("Demonic gorillas", "Demonic gorilla"),
         Map.entry("Colossal Wyrm Agility", "Colossal Wyrm Agility Course"),
         Map.entry("Tormented Demons", "Tormented Demon"), Map.entry("Sailing Miscellaneous", "Sailing"),
@@ -94,6 +94,9 @@ final class Wiki
                 if (key.equals(page.sourceKey(name))) return pageUrl(page, name);
             return pageUrl(page, null);
         }
+        if (key.startsWith("log:"))
+            for (Page group : Page.ALL)
+                if (key.equals(group.key)) return pageUrl(group, null);
         String[] parts = key.split(":", 4);
         if (parts.length >= 2)
         {
@@ -123,7 +126,7 @@ final class Wiki
         {
             case "total": return article("Total level");
             case "combat": return article("Combat level");
-            case "ca": return article("Combat Achievements");
+            case "ca": return article(CombatAchievements.article(key));
             case "qp": case "quest-points": return article("Quest points");
         }
         switch (key)

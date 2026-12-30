@@ -23,7 +23,7 @@ final class Fixtures
         s.combat = new int[]{0,13,38,65,88,112,123,126}[tier];
         s.totals.put("tutorial",1000);
         s.totals.put("qp",new int[]{0,5,35,74,155,265,325,350}[tier]);
-        s.totals.put("ca:points",new int[]{0,0,21,103,305,843,1620,2401}[tier]);
+        combat(s, new int[]{0,0,21,103,305,843,1620,2401}[tier]);
         s.totals.put("roof",1);
         s.totals.put("kc:jad",1);
         for (String key : new String[]{"cox-cm","tob","tob-hard","toa","toa-expert","archive","lms"})
@@ -68,6 +68,23 @@ final class Fixtures
         return s;
     }
 
+    static void combat(Snapshot s, int points)
+    {
+        s.totals.put("ca:points", points);
+        int difficulty = 1;
+        while (difficulty < 6 && Milestones.caMinimum(difficulty + 1) < points) difficulty++;
+        // Reserve a few easy ones so each fixture has the exact point total.
+        int skip = (difficulty - (points - Milestones.caMinimum(difficulty)) % difficulty) % difficulty;
+        for (CombatAchievements.Task t : CombatAchievements.JOURNAL)
+        {
+            int award = t.goal.tier - 1;
+            boolean done = skip-- <= 0 && points >= award;
+            s.totals.put(t.goal.key, done ? 1 : 0);
+            if (done) points -= award;
+        }
+        if (points != 0) throw new AssertionError("Inexact CA fixture " + points);
+    }
+
     static void diaries(Snapshot s,int tier)
     {
         for (String area : "lumbridge varrock falador ardougne kandarin desert karamja kourend morytania fremennik western wilderness".split(" "))
@@ -80,7 +97,7 @@ final class Fixtures
         Snapshot s = sample(7);
         s.total = 2376;
         for (Skill k : Snapshot.SKILLS) s.totals.put("level:"+k.name(),99);
-        s.totals.put("ca:points", Milestones.caMinimum(7));
+        combat(s, Milestones.caMinimum(7));
         s.logged.addAll(Page.ELIGIBLE);
         s.totals.put("collection",s.logged.size());
         s.rank();
@@ -100,6 +117,11 @@ final class Fixtures
             }
         }
         else if (key.startsWith("item:")) s.logged.add(Integer.valueOf(key.substring(5)));
+        else if (key.startsWith("ca:task:"))
+        {
+            if (s.value(key) == 0) s.totals.merge("ca:points",g.tier - 1,Integer::sum);
+            s.totals.put(key,1);
+        }
         else if (key.equals("combat")) s.combat++;
         else if (key.equals("total"))
         {

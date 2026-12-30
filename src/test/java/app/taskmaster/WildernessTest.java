@@ -96,6 +96,7 @@ public final class WildernessTest
     {
         Snapshot s = Fixtures.max();
         s.risk = false;
+        SafeCombat.read(s, id -> 0);
         s.totals.put("ca:points", 2619);
         s.rank();
         check(s.complete && Milestones.requiredPoints(s, 7) == 2619, "exclude 28 unfinished Wilderness CAs");
@@ -114,6 +115,35 @@ public final class WildernessTest
         s.risk = true;
         s.rank();
         check(Milestones.requiredPoints(s, 7) == 2697 && s.value("ca:points") == 2619, "real CA counters preserved");
+    }
+
+    private static void namedCombat()
+    {
+        Snapshot s = Fixtures.max();
+        Fixtures.combat(s, 0);
+        for (Goal g : CombatAchievements.all(s))
+            if (g.tier == 2 && !g.key.equals("ca:task:162")) Fixtures.event(s, g);
+        Board b = new Board(new Board.Save(), new Random(1));
+        b.autoFill = true;
+        b.tick(s, 1);
+        check(s.tier == 2 && s.value("ca:points") == 40 && b.save.active.size() == 1
+            && b.save.active.get(0).goal.key.equals("ca:task:162"), "Last Easy CA is a Wilderness task");
+        s.risk = false;
+        b.tick(s, 2);
+        check(CombatAchievements.all(s).size() == 627, "Exclude all 28 Wilderness achievements");
+        check(b.save.disabled.size() == 1 && b.save.active.size() == 1 && b.save.active.get(0).goal.tier == 3,
+            "Safe mode suspends KBD and offers a single Medium CA to bridge the point deficit");
+        check(b.pool().stream().noneMatch(g -> CombatAchievements.excluded(s, g.key)), "Only safe alternatives");
+        s.risk = true;
+        b.tick(s, 3);
+        check(b.save.active.size() == 1 && b.save.active.get(0).goal.key.equals("ca:task:162")
+            && b.save.completed == 0, "Restore the Easy CA without double credit");
+        s.risk = false;
+        b.tick(s, 4);
+        Fixtures.event(s, b.save.active.get(0).goal);
+        b.refreshCatalog();
+        check(b.tick(s, 5).size() == 1 && s.tier == 3 && s.value("ca:points") == 42,
+            "Promote from safe Easy to Medium on genuine completion");
     }
 
     private static void toggle()
@@ -191,6 +221,7 @@ public final class WildernessTest
         ranks();
         access();
         combat();
+        namedCombat();
         toggle();
         overlappingReplacement(false);
         overlappingReplacement(true);

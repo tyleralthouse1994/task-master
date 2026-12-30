@@ -53,7 +53,7 @@ final class ProgressWindow extends JPanel
         boolean newPlayer = view == null || !view.name.equals(next.name);
         boolean followRank = newPlayer || (tier == view.tier && view.tier != next.tier);
         boolean changed = followRank || view.tier != next.tier || view.logSynced != next.logSynced
-            || view.hideCompleted != next.hideCompleted || view.risk != next.risk
+            || view.showCharacter != next.showCharacter || view.hideCompleted != next.hideCompleted || view.risk != next.risk
             || !view.logged.equals(next.logged) || !view.guidance.equals(next.guidance);
         if (!changed)
         {
@@ -67,12 +67,13 @@ final class ProgressWindow extends JPanel
             }
         }
         view = next;
+        if (!next.showCharacter && CHARACTER.equals(category)) reset();
         if (newPlayer)
         {
             reset();
             if (next.hideCompleted)
             {
-                List<Progress.Check> items = next.tierChecks(next.tier);
+                List<Progress.Check> items = next.inspectChecks(next.tier);
                 if (items.stream().noneMatch(c -> c.category.equals(category) && visible(c)))
                     items.stream().filter(this::visible).findFirst().ifPresent(c -> category = c.category);
             }
@@ -118,7 +119,7 @@ final class ProgressWindow extends JPanel
         while (rank > 0)
         {
             boolean found = false;
-            for (Progress.Check c : view.tierChecks(rank))
+            for (Progress.Check c : view.inspectChecks(rank))
                 if (c.category.equals(owner.category) && c.title.equals(ownerTitle) && visible(c)) found = true;
             if (found) break;
             --rank;
@@ -188,7 +189,7 @@ final class ProgressWindow extends JPanel
         removeAll();
         groups.clear();
         checks = met = 0;
-        for (Progress.Check c : view.tierChecks(tier))
+        for (Progress.Check c : view.inspectChecks(tier))
         {
             groups.computeIfAbsent(c.category,k -> new ArrayList<>()).add(c);
             checks++;
@@ -208,7 +209,7 @@ final class ProgressWindow extends JPanel
         for (int i=1; i<TIERS.length; i++)
         {
             int rank = i;
-            List<Progress.Check> goals = view.tierChecks(i);
+            List<Progress.Check> goals = view.inspectChecks(i);
             int done = (int)goals.stream().filter(Progress.Check::met).count();
             JButton b = tab(TIERS[i],tier == i,view.ranks[i].finished(),() -> inspect(rank));
             b.setToolTipText(TIERS[i]+"   "+pair(done,goals.size())+" requirements");
@@ -273,7 +274,7 @@ final class ProgressWindow extends JPanel
             b.body.add(score(k),BorderLayout.EAST);
             list.add(b);
         }
-        if (list.getComponentCount() == 0) list.add(label("Tier complete", DONE, true));
+        if (list.getComponentCount() == 0) list.add(label(view.showCharacter ? "Tier complete" : "Activities complete", DONE, true));
         box.add(scroll(list));
         return box;
     }
@@ -315,10 +316,10 @@ final class ProgressWindow extends JPanel
         if (list.getComponentCount() == 0) list.add(emptyGroup());
         contentScroll = scroll(list);
         box.add(contentScroll);
-        String total = TIERS[tier]+" targets    "+pair(met,checks);
+        String total = TIERS[tier]+(view.showCharacter ? " targets    " : " activities    ")+pair(met,checks);
         JPanel bottom = clear(new BorderLayout(8,0));
         bottom.add(label(total,Color.YELLOW,true),BorderLayout.EAST);
-        if (tier == view.tier && !view.complete)
+        if (view.showCharacter && tier == view.tier && !view.complete)
         {
             JLabel hint = label(view.guidance,TAN,false);
             hint.setToolTipText(view.guidance);
@@ -438,7 +439,7 @@ final class ProgressWindow extends JPanel
         JPanel band = inset();
         band.setPreferredSize(new Dimension(1,large ? 85 : 75));
         JPanel route = clear(new BorderLayout(8,0));
-        route.add(image(() -> tier == 1 ? ThemeArt.item(11849) : ThemeArt.sprite(3392+tier),36),BorderLayout.WEST);
+        route.add(image(() -> ThemeArt.tier(tier),36),BorderLayout.WEST);
         JPanel heading = clear(new GridLayout(2,1));
         heading.add(label(TIERS[tier],ORANGE,true));
         int left = checks-met;
@@ -446,7 +447,7 @@ final class ProgressWindow extends JPanel
         route.add(heading);
         band.add(route,BorderLayout.WEST);
         JPanel totals = clear(new GridLayout(1,2,15,0));
-        totals.add(stat("Targets",met,checks));
+        totals.add(stat(view.showCharacter ? "Targets" : "Activities",met,checks));
         totals.add(stat("Total slots",current().slots,current().required));
         band.add(totals);
         dashboard.add(band,BorderLayout.NORTH);
@@ -469,7 +470,7 @@ final class ProgressWindow extends JPanel
         }
         if (character.getComponentCount() == 0) character.add(label("All character requirements met",DONE,false));
         stats.add(scroll(character));
-        pair.add(stats);
+        if (view.showCharacter) pair.add(stats);
         JPanel activities = inset();
         JPanel legend = clear(new BorderLayout());
         legend.add(label("Activities",ORANGE,true));

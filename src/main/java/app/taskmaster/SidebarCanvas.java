@@ -195,7 +195,7 @@ final class SidebarCanvas
             {
                 int cx = width / 2 + (i - 4) * cell;
                 if (i == current + 1) icons.setComposite(AlphaComposite.SrcOver.derive(0.4f));
-                fitImage(icons, i == 1 ? ThemeArt.item(11849) : ThemeArt.sprite(3391 + i),
+                fitImage(icons, ThemeArt.tier(i),
                     cx, y + size / 2, size);
                 icons.setColor(i < current ? GREEN : i == current ? ORANGE : MUTED);
                 icons.fillRect(cx - size / 2, y + size + 2, size, i == current ? 3 : 1);
@@ -434,8 +434,7 @@ final class SidebarCanvas
                 met == total ? GREEN : Color.WHITE, normal);
             height += (30 - line) / 2;
             int cy = (top + height) / 2;
-            int id = name.equals("Clues") ? 5853 : name.equals("Bosses") ? 3399
-                : name.equals("Minigames") ? 1054 : name.equals("Miscellaneous") ? 6390 : 0;
+            int id = name.equals("Clues") ? 5853 : name.equals("Minigames") ? 1054 : name.equals("Miscellaneous") ? 6390 : 0;
             layers.add(g -> fitImage(g, id > 0 ? ThemeArt.sprite(id) : ThemeArt.icon(name, name), 16, cy, 26));
             if (++rows == 3) break;
             divider();
@@ -541,9 +540,12 @@ final class SidebarCanvas
             {
                 if (!v.complete && v.logSynced && dark) character(checks, v.hideCompleted);
                 else finish(v);
-                height += 10;
-                pair("Tasks completed", num(v.completed), 2, 2, Color.WHITE, normal);
             }
+            height += 8;
+            String fraction = v.tasks.fraction();
+            String completed = span("Tasks completed",normal) + span(fraction,normal) + 10 <= width
+                ? "Tasks completed" : "Tasks done";
+            pair(completed, fraction, 2, 2, Color.WHITE, normal);
             height += 6;
         }
         finally

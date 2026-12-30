@@ -247,6 +247,21 @@ final class QuestRoutes
         return fallback;
     }
 
+    /** Stable catalogue tiers, even if a prerequisite can be offered early.
+     * The Culinaromancer chapter already represents the end of Recipe for Disaster. */
+    static List<Goal> allQuests(Snapshot s)
+    {
+        List<Goal> goals = new ArrayList<>();
+        for (Route r : ROUTES)
+        {
+            if (r.quest == RECIPE_FOR_DISASTER || s.filter != null && s.filter.blocked.contains(r.quest)) continue;
+            String key = "quest:" + r.quest.name();
+            goals.add(new Goal(key, r.mini ? "Miniquests" : "Quests", r.tier, r.quest.getName(),
+                r.detail, key, 1, r.mini ? "miniquest" : "quest"));
+        }
+        return goals;
+    }
+
     static void offer(Snapshot s, List<Goal> out)
     {
         if (onIsland(s))

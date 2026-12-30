@@ -12,6 +12,7 @@ final class Snapshot
     static final int[] LEVELS = {0,200,500,1100,1600,2100,2300,99 * SKILLS.size()};
     static final int[] COMBAT = {0,20,50,75,100,120,126,126};
     final Map<String, Integer> totals = new HashMap<>();
+    final Map<String, Goal> combatDetails = new HashMap<>();
     Set<Integer> logged;
     int logTotal = -1;
     String logHint = "";

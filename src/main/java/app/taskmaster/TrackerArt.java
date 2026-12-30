@@ -73,32 +73,31 @@ final class TrackerArt
             new int[]{y-r, y-a, y, y+a, y+r, y+a, y, y-a}, 8);
     }
 
-    // An original rolled quest scroll with a green check. Draw at integer
-    // boundaries so the small toolbar icon retains its outline on dark themes.
+    // Original 18 px gilded die. Use the same pixel grid for the toolbar, Hub and book.
     static BufferedImage emblem(int size)
     {
         String[] pixels = {
-            "   ###########    ",
-            "  #LLLLLLLWWLL#   ",
-            " #LWWWWWWWLLLGS#  ",
-            " #GGGGGGGGG#S#S#  ",
-            "  #SGGGGGGG#S##   ",
-            "   #LWWWWWLG#     ",
-            "   #LSDDDWLG#  ## ",
-            "   #LWWWWWLG# #vg#",
-            "   #LSDWL##G##vgg#",
-            "   #LWWL#vg##vgg# ",
-            "   #LWL#vvgSvgg#  ",
-            "   #LLLG#vgggg#   ",
-            "  #######G#gg#    ",
-            " #LWWWWWW#G##     ",
-            " #GLLLLLG#SG#     ",
-            " #SGGGGGS#GS#     ",
-            "  #SSSSSSSS#      ",
-            "   ########       "
+            "       ####       ",
+            "     ##WWWW##     ",
+            "   ##WWwwwwWW##   ",
+            " ##WWwwDeeDwwWW## ",
+            "#WWwwwwDeeDwwwwLL#",
+            "#LWWWwwwwwwwwLLLG#",
+            "#LBBLWWwwwwLLLUuG#",
+            "#LBTBBLWWLLUuuuuG#",
+            "#LTWwBBLGLUuuWwuG#",
+            "#LTwwTTLGUWwuwwuG#",
+            "#LTttTTLGUwwuuuuG#",
+            "#LTttWwLGUuuuWwuG#",
+            "#LTttwwLGUWwuwwuG#",
+            "#GGttttLGUwwuuSSS#",
+            " ##GGttLGuuuSSS## ",
+            "   ##GGLGGSSS##   ",
+            "     ##GSSS##     ",
+            "       ####       "
         };
-        int[] colors = {0, 0xff211913, 0xff805022, 0xffcf903e, 0xffffcc67, 0xffffe6a6,
-            0xff896534, 0xffb2ff85, 0xff49c864};
+        int[] colors = {0, 0xff1f140e, 0xff804218, 0xffcd8129, 0xffffb83e, 0xfffffce1, 0xffffda7d,
+            0xff7a3425, 0xff27223b, 0xff50e8ce, 0xff169989, 0xff075963, 0xff9260c9, 0xff502c7a};
         BufferedImage img = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
         for (int y = 0; y < size; y++)
         {
@@ -106,7 +105,7 @@ final class TrackerArt
             for (int x = 0; x < size; x++)
             {
                 char c = row.charAt((2*x + 1) * pixels.length / (2*size));
-                img.setRGB(x, y, colors[" #SGLWDvg".indexOf(c)]);
+                img.setRGB(x, y, colors[" #SGLWwDeBTtUu".indexOf(c)]);
             }
         }
         return img;
