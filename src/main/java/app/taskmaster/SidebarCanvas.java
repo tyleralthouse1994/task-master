@@ -485,7 +485,7 @@ final class SidebarCanvas
                 return;
             }
             Progress p = v.ranks[v.tier];
-            List<Progress.Check> checks = v.tierChecks(v.tier);
+            List<Progress.Check> checks = v.promotionChecks();
             if (v.logSynced)
             {
                 account(v, p, checks);

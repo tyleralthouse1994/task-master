@@ -22,6 +22,12 @@ A RuneLite task roller for Old School RuneScape. Roll one task at a time and wor
 
 ## Progression
 
+Select **Progress → Next tier** for the current character’s remaining requirements. Each row shows how much is left. Click it to see the relevant items, skills, quests, diaries or Combat Achievements. Use **Back to remaining** to return to the list. It follows promotions automatically, including the final Grandmaster checklist.
+
+The list includes unmet character requirements even if you hide those on the individual tier tabs. A shared item can only count once. If it moves to a higher target, the list and the sidebar percentage include the resulting shortfall.
+
+[Preview the Next tier view on a simulated account](docs/next-tier.png)
+
 Every requirement to finish the current tier must be met. Existing progress counts before the first roll. The first unfinished tier is the active tier. The sidebar percentage is the fraction of that tier’s requirements you have met. Page counts still use the full target for that tier. A single remaining named item can hold a high-level account in Beginner. The checklist shows why.
 
 The table shows the full targets before Wilderness filtering. The checklist reflects the current setting and character.
@@ -58,6 +64,7 @@ Style settings follow the active RuneLite settings profile. Character progress a
 
 ## Tasks and notifications
 
+- Rolls favor variety. When alternatives exist, the board steers away from the last encounter, consecutive Combat Achievements and three assignments in one category. A recent activity gradually returns to normal odds over the next four completions. If very few tasks remain, the board can repeat an eligible activity. Access restrictions still apply.
 - **Keep three tasks active** automatically fills openings. The default is one roll per click.
 - **Block Wilderness and dangerous PvP** starts checked. Uncheck it to opt in. It pauses affected assignments and removes dangerous requirements from Task Master’s own ranks, including inaccessible quest chains, diary goals and outstanding Grandmaster combat points. Restoring them may change your displayed tier. Your real stats, game log and history stay intact.
 - A shared drop with a safe source can still count. Safe PvP minigames such as Last Man Standing remain available. The game can assign a Wilderness step on a clue. Skip that scroll and pursue the same reward from another one. Task Master cannot control game-generated steps or prevent travel into the Wilderness.

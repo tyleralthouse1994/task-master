@@ -88,8 +88,75 @@ public final class ProgressWindowTest
         return count;
     }
 
+    private static void nextTier()
+    {
+        for (DisplayStyle style : DisplayStyle.values())
+        {
+            Snapshot s = Fixtures.max();
+            s.logged.remove(32090);
+            s.logged.remove(13576);
+            s.rank();
+            Board board = new Board(new Board.Save(),new java.util.Random(1));
+            TaskBook book = new TaskBook();
+            book.appearance(style,true);
+            book.setSize(640,480);
+            book.present(new TrackerView(s,board,true,false));
+            arrange(book);
+            click(book,"Elite");
+            click(book,"Next tier");
+            check(find(book,"Remaining Dragon warhammer") == null && find(book,"Remaining Combat level") == null,
+                "no later or completed requirements");
+            hitRow(book,"Remaining Shark paint");
+            click(book,"Remaining Shark paint");
+            check(items(book,true)==1,"only the missing Shark paint");
+            click(book,"Back to remaining");
+            click(book,"Remaining Shark paint");
+            s.logged.add(32090);
+            s.rank();
+            book.present(new TrackerView(s,board,true,false));
+            arrange(book);
+            check(find(book,"Remaining Dragon warhammer") != null && find(book,"Collection items")==null,
+                "automatically follow the next incomplete tier");
+            click(book,"Remaining Dragon warhammer");
+            check(items(book,true)==1,"correct new tier item");
+
+            // Moving a shared dragon axe to the higher Kings quota can reopen Wintertodt.
+            s = Fixtures.max();
+            s.logged.remove(20704);
+            s.rank();
+            TrackerView inherited = new TrackerView(s,board,true,false);
+            check(s.tier==6 && inherited.promotionChecks().stream().anyMatch(c -> !c.met() && c.title.equals("Wintertodt")),
+                "inherited unmet requirement included in sidebar percentage");
+            book.present(inherited);
+            arrange(book);
+            click(book,"Remaining Wintertodt");
+            check(items(book,true) > 0,"shared reward deficit drilldown");
+            s.logged=null;
+            s.rank();
+            book.present(new TrackerView(s,board,true,false));
+            arrange(book);
+            check(find(book,"Collection items")==null && find(book,"Remaining Wintertodt")==null,"clear stale items while syncing");
+            book.present(new TrackerView(Fixtures.max(),board,true,false));
+            arrange(book);
+            check(find(book,"Grandmaster complete")!=null,"final tier complete");
+
+            Snapshot safe = Fixtures.sample(3,false);
+            book.present(new TrackerView(safe,board,true,false));
+            arrange(book);
+            for (String gate : List.of("Combat level","Total level","Combat Achievement points","Diaries through Medium","Quest points"))
+            {
+                click(book,"Remaining "+gate);
+                check(find(book,"Back to remaining")!=null, "inspect "+gate+" with character block disabled");
+                click(book,"Back to remaining");
+            }
+            click(book,"Medium");
+            check(find(book,"Remaining Combat level")==null && find(book,"Character")==null,"ordinary tab settings preserved");
+        }
+    }
+
     private static void run()
     {
+        nextTier();
         Snapshot s = Fixtures.sample(3);
         s.totals.put("level:ATTACK",99);
         s.logged.add(13576);

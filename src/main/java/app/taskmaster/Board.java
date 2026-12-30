@@ -390,7 +390,7 @@ final class Board
                     if (!replacements.isEmpty())
                     {
                         int index = save.active.indexOf(a);
-                        save.active.set(index, new Assignment(replacements.get(random.nextInt(replacements.size())), s));
+                        save.active.set(index, new Assignment(choose(replacements, s.tier), s));
                         dirty = true;
                         continue;
                     }
@@ -439,31 +439,41 @@ final class Board
 
     private Goal pick(Snapshot s)
     {
-        // First choose a category, then a task. A large journal
-        // cannot crowd out a single remaining requirement.
+        List<Goal> eligible = new ArrayList<>();
+        for (Goal g : pool) if (available(g)) eligible.add(g);
+        return choose(eligible, s.tier);
+    }
+
+    Goal choose(List<Goal> eligible, int tier)
+    {
+        if (eligible.isEmpty()) return null;
+        RollVariety variety = new RollVariety(save);
+        int best = eligible.stream().mapToInt(variety::penalty).min().getAsInt();
         Map<String, List<Goal>> groups = new LinkedHashMap<>();
-        for (Goal g : pool)
-            if (available(g)) groups.computeIfAbsent(g.category, k -> new ArrayList<>()).add(g);
-        if (groups.isEmpty()) return null;
-        List<String> categories = new ArrayList<>(groups.keySet());
-        List<String> distinct = new ArrayList<>(categories);
-        distinct.removeIf(c -> save.active.stream().anyMatch(a -> a.goal.category.equals(c)));
-        if (!distinct.isEmpty()) categories = distinct;
+        for (Goal g : eligible)
+            if (variety.penalty(g) == best) groups.computeIfAbsent(g.category, k -> new ArrayList<>()).add(g);
+
+        // First choose a category, then a task. A large journal cannot
+        // crowd out a single requirement. Reduce a category's weight only
+        // when all its remaining options are recent.
         List<String> weighted = new ArrayList<>();
-        for (String category : categories)
+        for (Map.Entry<String, List<Goal>> group : groups.entrySet())
         {
+            String category = group.getKey();
             int weight = 20;
-            if (category.equals("Miniquests")) weight = new int[]{0,1,2,4,6,10,16,20}[s.tier];
-            if (category.equals("Pets") && s.tier == 3 || category.equals("Capes")) weight = 2;
+            if (category.equals("Miniquests")) weight = new int[]{0,1,2,4,6,10,16,20}[tier];
+            if (category.equals("Pets") && tier == 3 || category.equals("Capes")) weight = 2;
+            if (!save.history.isEmpty()) weight *= group.getValue().stream().mapToInt(variety::weight).max().getAsInt();
             for (int i = 0; i < weight; i++) weighted.add(category);
         }
         List<Goal> choices = groups.get(weighted.get(random.nextInt(weighted.size())));
-        if (choices.stream().anyMatch(g -> g.key.equals("qp")) && random.nextBoolean())
+        if (choices.stream().anyMatch(g -> g.key.equals("qp") && variety.weight(g) == RollVariety.FULL) && random.nextBoolean())
             choices.removeIf(g -> !g.key.equals("qp"));
-        List<Goal> fresh = new ArrayList<>(choices);
-        fresh.removeIf(g -> save.history.stream().limit(5).anyMatch(h -> h.id.equals(g.id)));
-        if (!fresh.isEmpty()) choices = fresh;
-        return choices.get(random.nextInt(choices.size()));
+        if (save.history.isEmpty()) return choices.get(random.nextInt(choices.size()));
+        int ticket = random.nextInt(choices.stream().mapToInt(variety::weight).sum());
+        for (Goal g : choices)
+            if ((ticket -= variety.weight(g)) < 0) return g;
+        throw new IllegalStateException("Empty task draw");
     }
 
     boolean takeChange()

@@ -22,6 +22,9 @@ final class ProgressWindow extends JPanel
     private DisplayStyle style = DisplayStyle.COLLECTION_LOG;
     private boolean large, detail, drill;
     private String category, selected, source;
+    private boolean nextTier;
+    private String blocker;
+    private int returnOffset;
     private TrackerView view;
     private int tier;
     private final Map<String,List<Progress.Check>> groups = new LinkedHashMap<>();
@@ -66,7 +69,22 @@ final class ProgressWindow extends JPanel
                 changed = a.have != b.have || a.need != b.need || !a.title.equals(b.title);
             }
         }
+        if (!changed && nextTier && blocker != null && blocker.startsWith(CHARACTER + "/"))
+            changed = !view.stats.equals(next.stats) || view.tasks.completed() != next.tasks.completed()
+                || view.tasks.goals.size() != next.tasks.goals.size() || view.members != next.members;
         view = next;
+        if (newPlayer) nextTier = false;
+        if (nextTier)
+        {
+            if (followRank || !view.logSynced)
+            {
+                blocker = null;
+                returnOffset = 0;
+            }
+            tier = view.tier;
+            if (changed) rebuild(!followRank);
+            return;
+        }
         if (!next.showCharacter && CHARACTER.equals(category)) reset();
         if (newPlayer)
         {
@@ -85,6 +103,8 @@ final class ProgressWindow extends JPanel
     void inspect(int requested)
     {
         if (view == null || requested < 1 || requested >= TIERS.length) return;
+        nextTier = false;
+        if (!view.showCharacter && CHARACTER.equals(category)) reset();
         tier = requested;
         source = null;
         rebuild(false);
@@ -125,6 +145,7 @@ final class ProgressWindow extends JPanel
             --rank;
         }
         if (rank == 0) return false;
+        nextTier = false;
         tier = rank;
         reset();
         category = owner.category;
@@ -205,19 +226,23 @@ final class ProgressWindow extends JPanel
         }
         if (selected == null) detail = false;
         JPanel top = clear(new BorderLayout(0,6));
-        JPanel tiers = clear(new GridLayout(1,7,3,0));
+        JPanel tiers = clear(new GridLayout(1,8,3,0));
+        JButton upcoming = tab("Next tier",nextTier,view.complete,this::openNextTier);
+        upcoming.setToolTipText("What is left to finish " + TIERS[view.tier] + "?");
+        tiers.add(upcoming);
         for (int i=1; i<TIERS.length; i++)
         {
             int rank = i;
             List<Progress.Check> goals = view.inspectChecks(i);
             int done = (int)goals.stream().filter(Progress.Check::met).count();
-            JButton b = tab(TIERS[i],tier == i,view.ranks[i].finished(),() -> inspect(rank));
+            JButton b = tab(TIERS[i],!nextTier && tier == i,view.ranks[i].finished(),() -> inspect(rank));
             b.setToolTipText(TIERS[i]+"   "+pair(done,goals.size())+" requirements");
             tiers.add(b);
         }
         top.add(tiers,BorderLayout.NORTH);
         add(top,BorderLayout.NORTH);
-        if (style == DisplayStyle.COLLECTION_LOG)
+        if (nextTier) add(nextTierPanel());
+        else if (style == DisplayStyle.COLLECTION_LOG)
         {
             JPanel cats = clear(new GridLayout(1,0,3,0));
             for (String k : groups.keySet())
@@ -246,6 +271,165 @@ final class ProgressWindow extends JPanel
     {
         if (pane == null || value == 0) return;
         SwingUtilities.invokeLater(() -> pane.getVerticalScrollBar().setValue(value));
+    }
+
+    private void openNextTier()
+    {
+        nextTier = true;
+        tier = view.tier;
+        source = blocker = null;
+        returnOffset = 0;
+        rebuild(false);
+    }
+
+    private JPanel nextTierPanel()
+    {
+        JPanel panel = clear(new BorderLayout(0,8));
+        if (!view.logSynced)
+        {
+            JPanel pending = inset();
+            pending.add(label("Sync your Collection Log to see remaining requirements",ORANGE,true), BorderLayout.NORTH);
+            pending.add(caption(view.guidance,TAN));
+            panel.add(pending);
+            return panel;
+        }
+        List<Progress.Check> remaining = new ArrayList<>();
+        Progress.Check focus = null;
+        for (Progress.Check c : current().checks)
+        {
+            if (c.met()) continue;
+            remaining.add(c);
+            if ((c.category + "/" + c.title).equals(blocker)) focus = c;
+        }
+        int total = view.promotionChecks().size();
+        int done = total - remaining.size();
+        String goal = tier == 7 ? "Grandmaster" : TIERS[tier] + " to " + TIERS[tier+1];
+        JPanel head = inset();
+        JPanel summary = clear(new BorderLayout(8,0));
+        int destination = Math.min(7,tier+1);
+        summary.add(image(() -> ThemeArt.tier(destination),32),BorderLayout.WEST);
+        summary.add(label(goal,ORANGE,true));
+        summary.add(label(pair(done,total) + " met    " + (100 * done / total) + "%",DONE,true),BorderLayout.EAST);
+        head.add(summary,BorderLayout.NORTH);
+        head.add(meter(done,total,null));
+        panel.add(head,BorderLayout.NORTH);
+
+        if (focus != null)
+        {
+            JPanel inspect = clear(new BorderLayout(0,6));
+            JPanel nav = clear(new BorderLayout(9,0));
+            nav.add(tab("Back to remaining",false,false,() -> {
+                blocker = null;
+                rebuild(false);
+                restore(contentScroll,returnOffset);
+            }),BorderLayout.WEST);
+            nav.add(label(remaining.size() + " remaining",TAN,false), BorderLayout.EAST);
+            inspect.add(nav,BorderLayout.NORTH);
+            if (CHARACTER.equals(focus.category)) inspect.add(characterDetail(focus));
+            else
+                for (Page p : Page.ALL)
+                    if (p.category.equals(focus.category) && title(p).equals(focus.title))
+                    {
+                        inspect.add(grid(p,focus));
+                        break;
+                    }
+            panel.add(inspect);
+            return panel;
+        }
+        blocker = null;
+        JPanel box = inset();
+        panel.add(box);
+        if (remaining.isEmpty())
+        {
+            JLabel finish = label("Grandmaster complete",DONE,true);
+            finish.setName("Grandmaster complete");
+            finish.setHorizontalAlignment(SwingConstants.CENTER);
+            box.add(finish);
+            return panel;
+        }
+        JPanel columns = clear(new BorderLayout());
+        columns.add(label(remaining.size() + " remaining",ORANGE,true));
+        columns.add(label("Select a requirement to inspect it",TAN,false),BorderLayout.EAST);
+        box.add(columns,BorderLayout.NORTH);
+        JPanel list = clear(new GridLayout(0,1,0,2));
+        for (Progress.Check c : remaining)
+        {
+            String id = c.category + "/" + c.title;
+            Row b = row("Remaining " + c.title,false,() -> {
+                returnOffset = contentScroll.getVerticalScrollBar().getValue();
+                blocker = id;
+                rebuild(false);
+            });
+            b.body.add(icon(c.category,c.title),BorderLayout.WEST);
+            JPanel text = clear(new GridLayout(2,1));
+            text.add(caption(c.title,Color.WHITE));
+            text.add(caption(c.category,TAN));
+            b.body.add(text);
+            JPanel end = clear(new BorderLayout(8,0));
+            JComponent bar = meter(c.have,c.need,null);
+            bar.setPreferredSize(new Dimension(78,11));
+            end.add(bar,BorderLayout.WEST);
+            JLabel amount = label(c.text(),Color.WHITE,false);
+            amount.setPreferredSize(new Dimension(104,1));
+            amount.setHorizontalAlignment(SwingConstants.CENTER);
+            end.add(amount);
+            JLabel need = label(c.have < 0 ? "Sync needed" : Catalog.num(c.need-c.have)+" left",ORANGE,true);
+            need.setPreferredSize(new Dimension(88,1));
+            need.setHorizontalAlignment(SwingConstants.RIGHT);
+            end.add(need,BorderLayout.EAST);
+            b.body.add(end, BorderLayout.EAST);
+            b.setToolTipText(c.title + "    " + c.text() + "    Inspect");
+            list.add(b);
+        }
+        contentScroll = scroll(list);
+        box.add(contentScroll);
+        return panel;
+    }
+
+    private JPanel characterDetail(Progress.Check check)
+    {
+        JPanel box = inset();
+        JPanel summary = clear(new BorderLayout(10,0));
+        summary.add(caption(check.title,ORANGE));
+        summary.add(label(check.text(),Color.WHITE,true),BorderLayout.EAST);
+        box.add(summary,BorderLayout.NORTH);
+        JPanel list = clear(new GridLayout(0,1,0,1));
+        for (Goal g : view.tasks.goals)
+        {
+            if (view.tasks.done(g) || !contributes(g,check.title)) continue;
+            Row b = row(g.title,false,() -> Wiki.open(g));
+            b.body.add(image(() -> ThemeArt.icon(g),34), BorderLayout.WEST);
+            b.body.add(caption(g.key.startsWith("level:") ? g.title.replaceFirst(" 99$", "") : g.title,Color.WHITE));
+            String label = g.key.startsWith("level:") ? "Level "+view.stat(g.key)
+                : g.key.startsWith("ca:task:") ? TIERS[g.tier] + "   +" + (g.tier-1) + (g.tier == 2 ? " pt" : " pts") : g.category;
+            b.body.add(label(label+"     Wiki",TAN,false),BorderLayout.EAST);
+            b.setToolTipText(g.title+"    Open OSRS Wiki");
+            list.add(b);
+        }
+        if (list.getComponentCount() == 0) list.add(caption("Check your in-game journal for remaining unlocks.",TAN));
+        contentScroll = scroll(list);
+        box.add(contentScroll);
+        box.add(caption(check.title.startsWith("Diaries") ? "Complete these regional diaries."
+            : check.title.equals("Quests and miniquests") ? "Complete the remaining quests and miniquests."
+            : check.title.equals("Skills at level 99") ? "Reach level 99 in every skill."
+            : "Choose how to work toward this target. Select a row to open its Wiki guide.",TAN), BorderLayout.SOUTH);
+        return box;
+    }
+
+    private boolean contributes(Goal g, String title)
+    {
+        switch (title)
+        {
+            case "Combat Achievement points": return g.key.startsWith("ca:task:");
+            case "Quest points": return g.key.startsWith("quest:") && g.category.equals("Quests")
+                && !g.key.equals("quest:LEARNING_THE_ROPES");
+            case "Quests and miniquests": return g.key.startsWith("quest:");
+            case "Total level": case "Skills at level 99": return g.key.startsWith("level:");
+            case "Combat level":
+                return Set.of("level:ATTACK","level:STRENGTH","level:DEFENCE","level:HITPOINTS",
+                    "level:PRAYER","level:RANGED","level:MAGIC").contains(g.key);
+            default: return title.startsWith("Diaries") && g.category.equals("Diaries") && g.tier <= tier;
+        }
     }
 
     private void choose(String key)

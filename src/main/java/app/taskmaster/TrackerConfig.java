@@ -46,7 +46,7 @@ public interface TrackerConfig extends Config
     default boolean hideCompleted() { return false; }
 
     @ConfigItem(keyName = "showCharacter", name = "Show tier requirements", position = 6, section = APPEARANCE,
-        description = "Show level, combat, quest, diary and Combat Achievement requirements in each tier of Inspect.")
+        description = "Show character requirements on the individual tier tabs. Next tier always includes all remaining requirements.")
     default boolean showCharacter() { return true; }
 
     @ConfigItem(keyName = "overlay", name = "Progress overlay", position = 0, section = OVERLAY,

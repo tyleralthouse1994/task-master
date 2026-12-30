@@ -106,6 +106,16 @@ final class TrackerView
         }
     }
 
+    // A higher quota can take a shared item from a previously satisfied
+    // page. Show the resulting deficit even when its numeric target is flat.
+    List<Progress.Check> promotionChecks()
+    {
+        List<Progress.Check> current = tierChecks(tier);
+        for (Progress.Check c : ranks[tier].checks)
+            if (!c.met() && !current.contains(c)) current.add(c);
+        return current;
+    }
+
     /** The optional character block always describes the inspected tier,
      * including unchanged thresholds. It never changes the promotion rules. */
     List<Progress.Check> inspectChecks(int rank)
