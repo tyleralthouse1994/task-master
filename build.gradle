@@ -26,7 +26,8 @@ tasks.register('run', JavaExec) {
 }
 [
     'TrackerTest', 'EncountersTest', 'QuestRoutesTest', 'MilestonesTest', 'CharacterReaderTest',
-    'LogDataTest', 'LogReaderTest', 'LogGoalsTest', 'PanelTest', 'StyleTest', 'WikiTest', 'ProgressWindowTest', 'WildernessTest', 'TaskIndexTest', 'FatigueTest', 'SandboxCatalogTest', 'SandboxTest'
+    'LogDataTest', 'LogReaderTest', 'LogGoalsTest', 'PanelTest', 'StyleTest', 'WikiTest', 'ProgressWindowTest', 'WildernessTest', 'TaskIndexTest', 'FatigueTest', 'SandboxCatalogTest', 'SandboxTest',
+    'HiscoresClientTest', 'HiscoresEnrollmentTest'
 ].each { suite ->
     tasks.register(suite, JavaExec) {
         classpath = sourceSets.test.runtimeClasspath

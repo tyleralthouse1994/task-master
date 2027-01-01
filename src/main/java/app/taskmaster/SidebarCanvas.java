@@ -468,6 +468,13 @@ final class SidebarCanvas
         height += 12;
     }
 
+    private void boardButton(JButton button)
+    {
+        button.setVisible(true);
+        button.setBounds(0, height + 3, width, 31);
+        height += 40;
+    }
+
     void compose(TrackerView v, String status, String pinned, String expanded,
         Map<String, List<Integer>> observed, JButton roll, JButton[] cards, JButton inspect, JButton pin, JButton wiki,
         JButton mode, JButton[] choices, boolean choosing, JButton hiscores)
@@ -520,6 +527,7 @@ final class SidebarCanvas
                 note("Sync collection log", 4, 4, ORANGE, bold);
                 height += 8;
                 message(v.guidance);
+                boardButton(hiscores);
                 return;
             }
             if (v.complete)
@@ -554,12 +562,7 @@ final class SidebarCanvas
             if (v.parked > 0) message("Paused tasks return when you have access and space.");
             if (v.mode == 0 && !v.complete && !v.canRoll && v.active.isEmpty() && !v.guidance.isBlank()) message(v.guidance);
             if (v.capes && v.rollTier == 7 && v.wins < 0) message("Open the LMS scoreboard at Ferox to sync wins.");
-            if (v.logSynced)
-            {
-                hiscores.setVisible(true);
-                hiscores.setBounds(0, height + 3, width, 31);
-                height += 40;
-            }
+            boardButton(hiscores);
             height += 7;
             if (!v.active.isEmpty())
             {

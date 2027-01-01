@@ -23,8 +23,12 @@ import java.util.function.BiConsumer;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JDialog;
+import javax.swing.JMenuItem;
+import javax.swing.JOptionPane;
 import javax.swing.JPanel;
+import javax.swing.JPopupMenu;
 import javax.swing.JScrollPane;
+import javax.swing.JTextField;
 import javax.swing.Scrollable;
 import javax.swing.SwingUtilities;
 import javax.swing.plaf.basic.BasicScrollBarUI;
@@ -54,6 +58,9 @@ final class TrackerPanel extends JPanel
     final JButton mode = new Action("Mode · Progression");
     final JButton[] choices = new JButton[Snapshot.TIERS.length];
     private final JButton hiscores = new Action("Community hiscores");
+    private static final String PUBLISH_SETTING = "Task Master settings → Publish all characters";
+    private JDialog codeDialog;
+    private String menuPlayer, codeOwner, removalCode;
     final JButton roll = new Action("Roll a task");
     private final Action open = new Action("Tasks, ranks & history");
     private final Action inspect = new Action("Inspect");
@@ -116,7 +123,8 @@ final class TrackerPanel extends JPanel
         }
         body.add(roll);
         body.add(hiscores);
-        hiscores.setToolTipText("Open the optional public board in your browser. No character data is sent by Task Master.");
+        hiscores.setToolTipText("<html>Click for standings. Right-click for publishing status and controls.<br>"
+            + "To join, enable " + PUBLISH_SETTING + ".</html>");
         hiscores.addActionListener(e -> net.runelite.client.util.LinkBrowser.browse(
             "https://task-master-hiscores.tyleralthouse1994.chatgpt.site/"));
         body.add(inspect);
@@ -171,6 +179,53 @@ final class TrackerPanel extends JPanel
     void onMode(BiConsumer<TrackerView,Integer> handler) { modeHandler = handler; }
     void onRoll(Consumer<TrackerView> handler) { this.handler = handler; }
     void onPin(Consumer<String> handler) { this.pinHandler = handler; }
+
+    void hiscores(String player, String message, String name, String code, Runnable hide, Runnable resume)
+    {
+        menuPlayer = player;
+        JPopupMenu old = hiscores.getComponentPopupMenu();
+        if (old != null) old.setVisible(false);
+        if (codeDialog != null && (!Objects.equals(name, codeOwner) || !Objects.equals(code, removalCode)))
+        {
+            codeDialog.dispose();
+            codeDialog = null;
+        }
+        codeOwner = name;
+        removalCode = code;
+        JPopupMenu menu = new JPopupMenu();
+        menu.add((name == null ? "" : name + " · ") + message).setEnabled(false);
+        menu.add(PUBLISH_SETTING).setEnabled(false);
+        if (name != null && code != null || hide != null || resume != null) menu.addSeparator();
+        if (name != null && code != null) option(menu, "View removal code", this::showRemovalCode);
+        if (hide != null) option(menu, "Remove and keep private", hide);
+        if (resume != null) option(menu, "Listed elsewhere".equals(message) ? "Retry enrollment" : "Resume publishing", resume);
+        hiscores.setComponentPopupMenu(menu);
+    }
+
+    private void option(JPopupMenu menu, String text, Runnable action)
+    {
+        JMenuItem item = menu.add(text);
+        item.addActionListener(e ->
+        {
+            if (menu == hiscores.getComponentPopupMenu()) action.run();
+        });
+    }
+
+    private void showRemovalCode()
+    {
+        if (codeDialog != null) codeDialog.dispose();
+        JTextField field = new JTextField(removalCode, 36);
+        field.setEditable(false);
+        field.setCaretPosition(0);
+        JOptionPane notice = new JOptionPane(new Object[]{
+            "Private removal code for " + codeOwner, field,
+            "On the site, choose Join the board → Remove with code.",
+            "Enter the name and code. Anyone with this code can remove the entry."
+        }, JOptionPane.PLAIN_MESSAGE);
+        codeDialog = notice.createDialog(this, "Task Master · Community hiscores");
+        codeDialog.setModal(false);
+        codeDialog.setVisible(true);
+    }
 
     void pinned(String goalId)
     {
@@ -233,6 +288,7 @@ final class TrackerPanel extends JPanel
 
     void close()
     {
+        hiscores(null, "Publishing is off", null, null, null, null);
         if (window != null)
         {
             window.dispose();
@@ -272,6 +328,8 @@ final class TrackerPanel extends JPanel
     void present(TrackerView next, String message)
     {
         boolean reset = next == null || view == null || !next.name.equals(view.name);
+        if (reset && next != null && !next.name.equals(menuPlayer))
+            hiscores(null, "Publishing is off", null, null, null, null);
         if (reset || next.mode != view.mode || !next.logSynced)
         {
             expanded = null;

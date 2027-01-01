@@ -58,6 +58,10 @@ public class TaskMasterPlugin extends Plugin
     @Inject private OverlayManager overlays;
     @Inject private ConfigManager profiles;
     @Inject private TrackerConfig config;
+    @Inject private okhttp3.OkHttpClient http;
+    private HiscoresClient hiscores;
+    private HiscoresEnrollment enrollment;
+    private String publishingStatus, publishingName;
     @Inject private Notifier notifier;
     private final TrackerOverlay overlay = new TrackerOverlay(this);
 
@@ -82,6 +86,7 @@ public class TaskMasterPlugin extends Plugin
     protected synchronized void startUp()
     {
         panel = new TrackerPanel();
+        hiscores = new HiscoresClient(config, http, gson);
         panel.onRoll(this::roll);
         panel.onMode(this::selectTier);
         panel.onPin(this::pin);
@@ -107,6 +112,7 @@ public class TaskMasterPlugin extends Plugin
     {
         TrackerPanel old = panel;
         panel = null;
+        hiscores = null;
         if (old != null) SwingUtilities.invokeLater(old::close);
         overlays.remove(overlay);
         overlay.reset();
@@ -183,6 +189,8 @@ public class TaskMasterPlugin extends Plugin
     {
         ready = false;
         profile = null;
+        enrollment = null;
+        publishingStatus = publishingName = null;
         bankOpen = false;
         combatTicks = 0;
         pinned = null;
@@ -196,6 +204,45 @@ public class TaskMasterPlugin extends Plugin
         {
             display(null, message);
         }
+    }
+
+    // Menu actions are queued from Swing. Reject a stale click after any profile change.
+    private synchronized void setPrivate(HiscoresEnrollment source, String player, boolean hide)
+    {
+        if (panel == null || enrollment != source || !config.publishCharacters()
+            || client.getGameState() != GameState.LOGGED_IN || client.getLocalPlayer() == null
+            || !Objects.equals(player, client.getLocalPlayer().getName())
+            || !profile.equals(profiles.getRSProfileKey())) return;
+        source.hide(hide);
+        syncHiscores(player);
+    }
+
+    private void syncHiscores(String player)
+    {
+        HiscoresEnrollment entry = enrollment;
+        boolean enabled = config.publishCharacters();
+        HiscoresEnrollment.Request request = entry.poll(player, enabled, System.currentTimeMillis());
+        String saved = entry.saveIfChanged(gson);
+        if (saved != null) profiles.setRSProfileConfiguration(TrackerConfig.GROUP, HiscoresEnrollment.KEY, saved);
+        if (request != null && !hiscores.send(request.action, request.name, request.code, result -> request.response = result))
+            request.response = 0;
+
+        String label = entry.status(enabled);
+        if (saved == null && label.equals(publishingStatus) && player.equals(publishingName)) return;
+        publishingStatus = label;
+        publishingName = player;
+        String name = entry.name() == null ? player : entry.name();
+        String code = entry.code();
+        TrackerPanel target = panel;
+        Runnable hide = enabled && entry.canHide()
+            ? () -> clientThread.invokeLater(() -> setPrivate(entry, player, true)) : null;
+        Runnable resume = enabled && entry.canResume()
+            ? () -> clientThread.invokeLater(() -> setPrivate(entry, player, false)) : null;
+        SwingUtilities.invokeLater(() ->
+        {
+            if (panel == target && latest != null && player.equals(latest.name))
+                target.hiscores(player, label, name, code, hide, resume);
+        });
     }
 
     private void display(TrackerView view, String message)
@@ -316,6 +363,8 @@ public class TaskMasterPlugin extends Plugin
                 return;
             }
             board = new Board(save, ThreadLocalRandom.current());
+            enrollment = HiscoresEnrollment.read(gson, profiles.getRSProfileConfiguration(
+                TrackerConfig.GROUP, HiscoresEnrollment.KEY));
             pinned = profiles.getRSProfileConfiguration(TrackerConfig.GROUP, pinKey());
             reader = new CharacterReader();
             logReader = new LogReader(profiles.getRSProfileConfiguration(TrackerConfig.GROUP, LOG));
@@ -388,6 +437,7 @@ public class TaskMasterPlugin extends Plugin
             }
             display(new TrackerView(reader.state, board, config.hideCompleted(), config.showCharacter()), null);
         }
+        syncHiscores(reader.state.name);
         boolean advanced = previous != null && previous.logSynced && reader.state.synced
             && previous.risk == reader.state.risk
             && (previous.tier < reader.state.tier || (!previous.complete && reader.state.complete));

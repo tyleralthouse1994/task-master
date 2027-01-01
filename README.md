@@ -44,11 +44,23 @@ Choose **Progress → Next tier** in the guide to see what’s left for promotio
 
 [View the public standings](https://task-master-hiscores.tyleralthouse1994.chatgpt.site/) or click **Community hiscores** in the sidebar. Anyone with the link can view, search and sort the board without signing in. Rank players by **Collections logged**, **Total level**, **Total XP** or **All clues**.
 
-**Join once per character.** Click **Join the board**, enter your OSRS display name and confirm that you want to share your public scores. The site automatically pulls your scores from the [official OSRS Hiscores](https://secure.runescape.com/m=hiscore_oldschool/overall). It checks for updates once scores are six hours old. The open board refreshes every minute. Each row shows its last successful update.
+### Publish all characters automatically
 
-**Keep your private removal code.** Your browser saves one for each character. Use **My characters** to copy it or remove your entry. On another device, choose **Join the board → Remove with code** and enter the name and saved code. Anyone with the code can remove that entry. If you change your display name, remove the old entry and join again.
+1. Open RuneLite’s **Configuration** panel and click the gear next to **Task Master**.
+2. Under **Community hiscores**, enable **Publish all characters** and accept RuneLite’s warning once. **Every character you play using this RuneLite profile** can appear publicly, including alts. Leave it off on shared profiles.
+3. Play each character on a regular world. Task Master uses the active display name automatically. You don’t have to type a name, open the website, sync the Collection Log or approve each character separately. If the character isn’t on the official OSRS Hiscores yet, log out in-game and try again later. Task Master retries automatically during play.
 
-Participation is optional. Players declare their own names and plugin use. The plugin opens the same link for everyone without sending a character name, account identifier, tier, task history or Collection Log. No account or password is required for the board.
+Right-click **Community hiscores** in the sidebar for that character’s status. Use **Remove and keep private** to withdraw its entry while leaving automatic enrollment on for other characters. Wait for removal to finish before logging out. **Resume publishing** adds it again. The plugin also tries to remove the previous entry when a character changes names.
+
+**Turning the setting off stops new requests.** Existing entries stay on the board. You can still right-click to **View removal code** and use **Join the board → Remove with code** on the website. Keep the code private. Anyone with it can remove that entry. Back it up before resetting your profile.
+
+### How the board works
+
+The plugin sends the active character’s display name and a separate random removal code over HTTPS to the Task Master website when joining or removing an entry. As with any connection, the server receives your IP address. The plugin saves the code in that character’s RuneLite profile. It does not upload your account ID, other player names, location, Collection Log, tasks or history.
+
+The site reads scores directly from the [official OSRS Hiscores](https://secure.runescape.com/m=hiscore_oldschool/overall) and checks for updates once scores are six hours old. The visible board refreshes every minute. Each row shows its last successful update. Participation and character ownership are self-declared.
+
+**Prefer to add one character?** Leave the setting off and use **Join the board** on the website. Save the private removal code in your browser. If you joined manually, you keep control of that entry. To switch to automatic enrollment, remove the manual entry, enable the setting and use **Retry enrollment** if the sidebar says **Listed elsewhere**.
 
 ## How Sandbox chooses tasks
 
