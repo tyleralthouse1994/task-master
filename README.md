@@ -42,11 +42,13 @@ Choose **Progress → Next tier** in the guide to see what’s left for promotio
 
 ## Community hiscores
 
-Open **Community hiscores** in the sidebar or [view the public standings](https://task-master-hiscores.tyleralthouse1994.chatgpt.site/). Anyone can search the board and rank participating characters by **Collections logged**, **Total level**, **Total XP** or **All clues**. The website reads those scores from the [official OSRS Hiscores](https://secure.runescape.com/m=hiscore_oldschool/overall). Scores refresh as people visit. Each row shows the last successful update.
+[View the public standings](https://task-master-hiscores.tyleralthouse1994.chatgpt.site/) or click **Community hiscores** in the sidebar. Anyone with the link can view, search and sort the board without signing in. Rank players by **Collections logged**, **Total level**, **Total XP** or **All clues**.
 
-To join, click **Join the board**, sign in with ChatGPT on the website and enter your own OSRS display name. Confirm that you want the name and its public scores listed. Repeat for each character. Use **My characters** to remove an entry. If your name changes, remove the old one and join again.
+**Join once per character.** Click **Join the board**, enter your OSRS display name and confirm that you want to share your public scores. The site automatically pulls your scores from the [official OSRS Hiscores](https://secure.runescape.com/m=hiscore_oldschool/overall). It checks for updates once scores are six hours old. The open board refreshes every minute. Each row shows its last successful update.
 
-Participation is optional. Players declare their own names and plugin use. Jagex supplies the scores. The plugin opens the same link for everyone, without sending a character name, account identifier, tier, task history or Collection Log. The website keeps a private sign-in identifier so you can manage your entries. It never asks for your RuneScape password.
+**Keep your private removal code.** Your browser saves one for each character. Use **My characters** to copy it or remove your entry. On another device, choose **Join the board → Remove with code** and enter the name and saved code. Anyone with the code can remove that entry. If you change your display name, remove the old entry and join again.
+
+Participation is optional. Players declare their own names and plugin use. The plugin opens the same link for everyone without sending a character name, account identifier, tier, task history or Collection Log. No account or password is required for the board.
 
 ## How Sandbox chooses tasks
 
