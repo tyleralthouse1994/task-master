@@ -1,6 +1,6 @@
 plugins { id 'java' }
 group = 'app.taskmaster'
-version = '5.2.0'
+version = '5.3.0'
 repositories {
     maven {
         url = 'https://repo.runelite.net'
@@ -25,7 +25,7 @@ tasks.register('run', JavaExec) {
     args '--developer-mode'
 }
 [
-    'TrackerTest', 'EncountersTest', 'QuestRoutesTest', 'MilestonesTest', 'CharacterReaderTest',
+    'TrackerTest', 'AssignmentStatsTest', 'EncountersTest', 'QuestRoutesTest', 'MilestonesTest', 'CharacterReaderTest',
     'LogDataTest', 'LogReaderTest', 'LogGoalsTest', 'PanelTest', 'StyleTest', 'WikiTest', 'ProgressWindowTest', 'WildernessTest', 'TaskIndexTest', 'FatigueTest', 'SandboxCatalogTest', 'SandboxTest',
     'HiscoresClientTest', 'HiscoresEnrollmentTest', 'HiscoresPromptTest', 'HiscoresProgressTest'
 ].each { suite ->

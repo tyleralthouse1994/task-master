@@ -20,6 +20,9 @@ final class TrackerOverlay extends Overlay
     private String pin;
     private BufferedImage image;
     private Dimension size;
+    private long promotionStart;
+    private int promotionTier;
+    private boolean completed;
 
     TrackerOverlay(TaskMasterPlugin plugin)
     {
@@ -30,8 +33,16 @@ final class TrackerOverlay extends Overlay
     }
 
     void invalidateArt() { dirty=true; }
+
+    synchronized void promote(int tier, boolean complete)
+    {
+        promotionStart = System.nanoTime();
+        promotionTier = tier;
+        completed = complete;
+    }
     synchronized void reset()
     {
+        promotionTier=0;
         last=null;
         image=null;
         pin=null;
@@ -42,12 +53,23 @@ final class TrackerOverlay extends Overlay
     @Override public synchronized Dimension render(Graphics2D graphics)
     {
         TrackerView view=plugin.overlayView();
-        if (view==null || view.active.isEmpty())
+        if (view==null)
         {
-            if (last!=null) reset();
+            if (last!=null || promotionTier!=0) reset();
             return null;
         }
         TrackerConfig config=plugin.options();
+        if (promotionTier!=0)
+        {
+            if (config.celebrate() && view.tier==promotionTier && view.complete==completed)
+            {
+                Dimension banner = TaskHud.promotion(graphics, promotionTier, completed,
+                    (System.nanoTime()-promotionStart)/1_000_000L, config.largerText(), config.opacity());
+                if (banner!=null) return banner;
+            }
+            promotionTier=0;
+        }
+        if (view.active.isEmpty()) return null;
         String selected=plugin.pinned();
         if (dirty || view!=last || config.overlayStyle()!=style || config.overlayMode()!=mode
             || config.largerText()!=larger || config.opacity()!=opacity || !Objects.equals(pin,selected))

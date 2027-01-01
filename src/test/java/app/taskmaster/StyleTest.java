@@ -90,7 +90,8 @@ public final class StyleTest
             ConfigItem meta=method.getAnnotation(ConfigItem.class);
             if (meta!=null) check(keys.add(meta.keyName()),"unique config key");
         }
-        check(keys.size()==19,"all controls");
+        check(keys.size()==20,"all controls");
+        check(keys.contains("celebrate") && !config.celebrate() && config.tierAlerts(), "optional animation and independent alerts");
         check(keys.contains("publishProgress") && !config.publishCharacters(), "publishing starts disabled");
         check(keys.contains("showCharacter") && config.showCharacter(), "display character requirements by default");
         check(keys.contains("hideCompleted") && !config.hideCompleted(), "include completed by default");
@@ -103,6 +104,19 @@ public final class StyleTest
         artwork();
         ThemeArt.use(new PreviewArt());
         frame();
+        BufferedImage banner = new BufferedImage(TaskHud.MAX_WIDTH, 64, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D pen = banner.createGraphics();
+        for (int tier = 1; tier <= 7; tier++)
+        {
+            for (boolean large : new boolean[]{false,true})
+            {
+                Dimension d = TaskHud.promotion(pen, tier, tier == 7, 900, large, 85);
+                check(d.width <= banner.getWidth() && d.height <= banner.getHeight(), "announcement bounds");
+                check(banner.getRGB(9,9) != 0 && TaskHud.promotion(pen, tier, false, 3600, large, 85) == null,
+                    "visible and automatically dismissed");
+            }
+        }
+        pen.dispose();
         Gson gson=new Gson();
         for (int tier=1;tier<=7;tier++)
         {

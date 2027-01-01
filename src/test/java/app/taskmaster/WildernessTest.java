@@ -134,6 +134,12 @@ public final class WildernessTest
         check(b.save.disabled.size() == 1 && b.save.active.size() == 1 && b.save.active.get(0).goal.tier == 3,
             "Safe mode suspends KBD and offers a single Medium CA to bridge the point deficit");
         check(b.pool().stream().noneMatch(g -> CombatAchievements.excluded(s, g.key)), "Only safe alternatives");
+        TrackerView view = new TrackerView(s, b);
+        check(!view.canRoll && view.eligible == 0 && view.groups.isEmpty(), "only overlapping combat rolls remain");
+        check(view.blocked.size() == b.pool().size() && view.blocked.size() > 1, "all unavailable options explained");
+        check(view.blocked.values().stream().anyMatch(v -> v.contains("overlap")), "name conflicting assignment");
+        check(view.parked == 1 && view.paused.values().iterator().next().contains("Wilderness"), "suspended task reason");
+        check(view.paused.keySet().iterator().next().key.equals("ca:task:162"), "exact suspended task");
         s.risk = true;
         b.tick(s, 3);
         check(b.save.active.size() == 1 && b.save.active.get(0).goal.key.equals("ca:task:162")

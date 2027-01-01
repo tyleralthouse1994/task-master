@@ -48,6 +48,8 @@ final class Board
         List<Assignment> parked = new ArrayList<>();
         List<Assignment> disabled = new ArrayList<>();
 
+        int size() { return active.size() + parked.size() + disabled.size(); }
+
         void copyFrom(Slots from)
         {
             active = from.active;
@@ -88,6 +90,8 @@ final class Board
         int lms = -1;
         Map<String,Integer> clears = new HashMap<>();
         int completed;
+        int rolls;
+        int rerolls, streak, bestStreak;
         Map<String, List<String>> pending = new HashMap<>();
         List<Finish> history = new ArrayList<>();
         Map<String, Integer> counts = new LinkedHashMap<>();
@@ -97,6 +101,7 @@ final class Board
             return lms >= -1 && clears != null && clears.size() <= 7 && clears.entrySet().stream()
                 .allMatch(e -> !CapeProgress.series(e.getKey()).isEmpty() && e.getValue() != null && e.getValue() >= 0)
                 && version >= 1 && version <= 3 && completed >= 0
+                && rolls >= 0 && rerolls >= 0 && streak >= 0 && bestStreak >= streak
                 && mode >= 0 && mode < Snapshot.TIERS.length && paused != null
                 && (version == 3 || mode == 0 && paused.isEmpty())
                 && validSlots(mode, version == 1)
@@ -191,6 +196,15 @@ final class Board
                 || !root.get("mode").getAsString().matches("[0-7]"))) return null;
             if (data != null && data.valid())
             {
+                // Older saves have no rerolls or lifetime draw count. Preserve
+                // their completed and currently saved rolls as a known minimum.
+                if (!root.has("rolls"))
+                {
+                    long known = (long)data.completed + data.size() + data.paused.values().stream().mapToInt(Slots::size).sum();
+                    if (known > Integer.MAX_VALUE) return null;
+                    data.rolls = (int) known;
+                    data.streak = data.bestStreak = data.completed;
+                }
                 return data;
             }
         }
@@ -239,12 +253,28 @@ final class Board
     boolean requested;
 
     private int pendingMode = -1;
+    private Assignment reroll;
+    private int expectedProgress;
+
+    void requestReroll(String id)
+    {
+        if (pendingMode >= 0 || reroll != null) return;
+        for (Assignment a : save.active)
+        {
+            if (!a.goal.id.equals(id)) continue;
+            reroll = a;
+            expectedProgress = a.progress;
+            refreshCatalog();
+            return;
+        }
+    }
 
     void request() { if (pendingMode < 0) requested = true; }
 
     void selectTier(int mode)
     {
         if (mode < 0 || mode >= Snapshot.TIERS.length) throw new IllegalArgumentException("Unknown tier");
+        reroll = null;
         pendingMode = mode == save.mode ? -1 : mode;
         requested = false;
         refreshCatalog();
@@ -323,13 +353,45 @@ final class Board
         return save.active.size() < SIZE && pool.stream().anyMatch(this::available);
     }
 
-    private boolean available(Goal g)
+    private boolean available(Goal g) { return blocked(g, null) == null; }
+
+    // One decision for the drawer, the button and the actual draw. A replacement
+    // may use its own slot but must be a different task with a fresh baseline.
+    String blocked(Goal g, Assignment replace)
     {
-        if (save.mode != 0 && g.tier != save.mode) return false;
-        if (g.category.equals("Pets") && g.tier == 3 && save.mediumPetRolled) return false;
-        return save.active.stream().noneMatch(a -> overlap(a.goal, g))
-            && save.parked.stream().noneMatch(a -> overlap(a.goal, g))
-            && save.disabled.stream().noneMatch(a -> a.goal.key.equals(g.key));
+        if (save.mode != 0 && g.tier != save.mode) return "Outside the selected sandbox tier.";
+        if (g.category.equals("Pets") && g.tier == 3 && save.mediumPetRolled)
+            return "The one Medium pet roll has been used.";
+        for (Assignment a : save.active)
+        {
+            if (a == replace)
+            {
+                if (a.goal.key.equals(g.key)) return "Same assignment.";
+            }
+            else if (overlap(a.goal, g))
+                return a.goal.key.equals(g.key) ? "Already active." : "Finish " + a.goal.title + " first. These tasks overlap.";
+        }
+        for (Assignment a : save.parked)
+            if (overlap(a.goal, g)) return "Overlaps a paused task · " + a.goal.title;
+        for (Assignment a : save.disabled)
+            if (a.goal.key.equals(g.key)) return "This task is paused.";
+        return replace == null && save.active.size() >= SIZE ? "All three slots are full." : null;
+    }
+
+    boolean canReplace(Assignment a)
+    {
+        return save.active.contains(a) && pool.stream().anyMatch(g -> blocked(g, a) == null);
+    }
+
+    String resumeHint(Assignment a, Snapshot s)
+    {
+        if (s.filter != null && s.filter.excludes(s, a.goal.key))
+            return "Paused by Block Wilderness and dangerous PvP. Change it in Tasks to allow this goal.";
+        if (!s.members) return "Return to a members world.";
+        if (save.active.size() == SIZE) return "Finish an active task to open a slot.";
+        for (Assignment other : save.active)
+            if (overlap(a.goal, other.goal)) return "Wait for the overlapping task · " + other.goal.title;
+        return "Waiting for access and a fresh reading.";
     }
 
     private static boolean overlap(Goal a, Goal b)
@@ -390,6 +452,8 @@ final class Board
     List<Goal> tick(Snapshot s, long time)
     {
         finished.clear();
+        Assignment replacement = reroll;
+        reroll = null;
         if (s.value("kc:lms") > save.lms)
         {
             save.lms = s.value("kc:lms");
@@ -448,6 +512,7 @@ final class Board
                 save.active.remove(a);
                 finished.add(a.goal);
                 save.completed++;
+                save.bestStreak = Math.max(save.bestStreak, ++save.streak);
                 save.counts.merge(a.goal.category, 1, Integer::sum);
                 Finish entry = new Finish(a.goal, time);
                 entry.sandbox = save.mode;
@@ -515,30 +580,48 @@ final class Board
             applySafety(s);
             if (save.active.size() != before) catalogDirty = true;
         }
+        // Resolve observations first. If the card moved, earned progress or
+        // became unavailable, a queued click must never erase the new reading.
+        if (replacement != null && s.synced && replacement.progress == expectedProgress
+            && save.active.contains(replacement))
+        {
+            int slot = save.active.indexOf(replacement);
+            Assignment fresh = draw(s, replacement);
+            if (fresh != null)
+            {
+                save.active.set(slot, fresh);
+                save.rerolls++;
+                save.streak = 0;
+            }
+        }
         while ((requested || autoFill) && save.active.size() < SIZE)
         {
             requested = false;
-            Goal next = pick(s);
-            if (next == null) break;
-            Assignment a = new Assignment(next, s);
-            if (tier == 3 && next.category.equals("Pets"))
-            {
-                save.mediumPetRolled = true;
-                pool.removeIf(g -> g.category.equals("Pets"));
-            }
-            a.temporary = !s.members && !save.parked.isEmpty();
+            Assignment a = draw(s, null);
+            if (a == null) break;
             save.active.add(a);
-            dirty = true;
         }
         requested = false;
         return finished;
     }
 
-    private Goal pick(Snapshot s)
+    private Assignment draw(Snapshot s, Assignment replace)
     {
         List<Goal> eligible = new ArrayList<>();
-        for (Goal g : pool) if (available(g)) eligible.add(g);
-        return choose(eligible, rollTier(s));
+        for (Goal g : pool) if (blocked(g, replace) == null) eligible.add(g);
+        int tier = rollTier(s);
+        Goal next = choose(eligible, tier);
+        if (next == null) return null;
+        Assignment a = new Assignment(next, s);
+        if (tier == 3 && next.category.equals("Pets"))
+        {
+            save.mediumPetRolled = true;
+            pool.removeIf(g -> g.category.equals("Pets"));
+        }
+        a.temporary = !s.members && !save.parked.isEmpty();
+        save.rolls++;
+        dirty = true;
+        return a;
     }
 
     Goal choose(List<Goal> eligible, int tier)

@@ -22,9 +22,12 @@ final class TaskBook extends JPanel
     private static final String ALL = "All categories";
     private static final String ALL_TIERS = "All tiers";
     private static final String POOL = "Current pool";
+    private static final String ACTIVE = "Active tasks";
+    static final String BLOCKED = "Blocked rolls";
+    static final String PAUSED = "Paused tasks";
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("MMM d   HH:mm", Locale.ENGLISH)
         .withZone(ZoneId.systemDefault());
-    private final JButton[] tabs = {button("Tasks"), button("Progress"), button("Skills"), button("History")};
+    private final JButton[] tabs = {button("Tasks"), button("Progress"), button("Skills"), button("History"), button("Road")};
     private final CardLayout layout = new CardLayout();
     private final JPanel pages = new JPanel(layout);
     private final JLabel caption = label("", MINT, 12);
@@ -36,6 +39,7 @@ final class TaskBook extends JPanel
     private final JList<Goal> goals = new JList<>();
     private final JPanel detail = new JPanel(new BorderLayout());
     private final JPanel history = new JPanel();
+    private final JPanel road = transparent(new BorderLayout());
     private final Stats stats = new Stats();
     private final List<Goal> all = new ArrayList<>();
     private TrackerView view;
@@ -70,14 +74,15 @@ final class TaskBook extends JPanel
         headings.add(caption,BorderLayout.CENTER);
         brand.add(headings, BorderLayout.CENTER);
         header.add(brand,BorderLayout.CENTER);
-        JPanel tabsRow = transparent(new GridLayout(1,4,4,0));
+        JPanel tabsRow = transparent(new GridLayout(1,tabs.length,4,0));
         for (int i = 0; i < tabs.length; i++)
         {
             int index = i;
             tabs[i].addActionListener(e -> select(index));
             tabsRow.add(tabs[i]);
         }
-        tabsRow.setPreferredSize(new Dimension(305,33));
+        tabs[4].setToolTipText("Road to Grandmaster · Preview remaining requirements for all seven tiers");
+        tabsRow.setPreferredSize(new Dimension(361,33));
         header.add(tabsRow, BorderLayout.EAST);
         add(header, BorderLayout.NORTH);
         pages.setOpaque(false);
@@ -88,6 +93,7 @@ final class TaskBook extends JPanel
         history.setLayout(new BoxLayout(history, BoxLayout.Y_AXIS));
         history.setBackground(INK);
         pages.add(scroll(history), "3");
+        pages.add(road, "4");
         select(1);
     }
 
@@ -182,6 +188,9 @@ final class TaskBook extends JPanel
         tierFilter.addItem(ALL_TIERS);
         for (int i=1; i<TIERS.length; i++) tierFilter.addItem(TIERS[i]);
         tierFilter.addItem(POOL);
+        tierFilter.addItem(ACTIVE);
+        tierFilter.addItem(BLOCKED);
+        tierFilter.addItem(PAUSED);
         tierFilter.addActionListener(e -> update(true));
         JPanel filters = transparent(new BorderLayout(6,0));
         tierFilter.setPreferredSize(new Dimension(144,34));
@@ -252,15 +261,34 @@ final class TaskBook extends JPanel
         group.addItem(ALL);
         java.util.Set<String> categories = new java.util.TreeSet<>(next.groups.keySet());
         for (Goal g : next.tasks.goals) categories.add(g.category);
+        next.active.forEach(c -> categories.add(c.goal.category));
+        next.paused.keySet().forEach(g -> categories.add(g.category));
+        next.blocked.keySet().forEach(g -> categories.add(g.category));
         categories.forEach(group::addItem);
         if (selected != null && categories.contains(selected)) group.setSelectedItem(selected);
         changing = false;
         update(false);
         history.removeAll();
-        record("Tasks completed    " + view.tasks.fraction(),
-            Catalog.num(view.rollsCompleted) + " rolls finished   ·   Last " + view.history.size() + " shown",GOLD,null);
+        JPanel totals = transparent(new GridLayout(1, 3, 5, 0));
+        totals.setMaximumSize(new Dimension(Integer.MAX_VALUE, 68));
+        totals.add(statistic("Rolls", view.rolls));
+        totals.add(statistic("Completed", view.rollsCompleted));
+        totals.add(statistic("Rerolls", view.rerolls));
+        history.add(totals);
+        history.add(Box.createVerticalStrut(5));
+        String best = next.counts.entrySet().stream()
+            .sorted(java.util.Map.Entry.<String,Integer>comparingByValue().reversed()
+                .thenComparing(java.util.Map.Entry.comparingByKey()))
+            .limit(3).map(e -> e.getKey() + " " + Catalog.num(e.getValue()))
+            .collect(java.util.stream.Collectors.joining("   ·   "));
+        record("Current streak    " + Catalog.num(view.streak) + "      Best    " + Catalog.num(view.bestStreak),
+            best.isEmpty() ? "Complete tasks without rerolling to build your streak." : "Top categories   ·   " + best, MINT, null);
+        record("Recent accomplishments" + (view.history.isEmpty() ? "" : "   ·   Last " + Math.min(10, view.history.size())),
+            "Account goals completed    " + view.tasks.fraction(), GOLD, null);
+        int index = 0;
         for (Board.Finish f : next.history)
         {
+            if (index++ == 10) record("Earlier rolls", "Up to four additional saved completions", ASH, null);
             record(f.title, (f.sandbox == 0 ? "" : "Sandbox · " + TIERS[f.sandbox] + "   ·   ") + DATE.format(Instant.ofEpochMilli(f.time))+"    ·    "+f.category+"    ·    "
                 +Catalog.num(f.amount)+" "+f.unit,accent(f.category),f);
         }
@@ -268,7 +296,20 @@ final class TaskBook extends JPanel
         history.revalidate();
         stats.present(next);
         progression.present(view);
+        road.removeAll();
+        road.add(progression.road(() -> select(1)));
+        road.revalidate();
         repaint();
+    }
+
+    private JPanel statistic(String title, int value)
+    {
+        JPanel card = new JPanel(new GridLayout(2, 1));
+        card.setBackground(SURFACE);
+        card.setBorder(BorderFactory.createEmptyBorder(6, 14, 6, 14));
+        card.add(label(title, ASH, larger ? 14 : 12));
+        card.add(label(Catalog.num(value), GOLD, larger ? 20 : 18));
+        return card;
     }
 
     private void record(String title, String note, Color color, Board.Finish finish)
@@ -316,7 +357,7 @@ final class TaskBook extends JPanel
         {
             JButton tab = tabs[i];
             Font face = ThemeArt.font(larger ? 18 : 16, i == index,larger);
-            if (tab.getFontMetrics(face).stringWidth(tab.getText()) > 71) face = font(14,i==index);
+            if (tab.getFontMetrics(face).stringWidth(tab.getText()) > 67) face = font(13,i==index);
             tab.setFont(face);
             tab.setOpaque(false);
             tab.setContentAreaFilled(false);
@@ -332,6 +373,14 @@ final class TaskBook extends JPanel
     void category(String category) { group.setSelectedItem(category); }
     int results() { return goals.getModel().getSize(); }
 
+    void showRolls(String filter)
+    {
+        tier(filter);
+        category(ALL);
+        filter("");
+        select(0);
+    }
+
     private void update(boolean reset)
     {
         if (changing || view == null) return;
@@ -340,10 +389,16 @@ final class TaskBook extends JPanel
         String search = query.getText().trim().toLowerCase(Locale.ENGLISH);
         int rank = tierFilter.getSelectedIndex();
         boolean pool = POOL.equals(tierFilter.getSelectedItem());
+        boolean blocked = BLOCKED.equals(tierFilter.getSelectedItem());
+        boolean paused = PAUSED.equals(tierFilter.getSelectedItem());
+        boolean active = ACTIVE.equals(tierFilter.getSelectedItem());
         all.clear();
-        if (pool)
+        if (pool || blocked || paused || active)
         {
-            view.groups.values().forEach(all::addAll);
+            if (pool) view.groups.values().forEach(all::addAll);
+            else if (blocked) all.addAll(view.blocked.keySet());
+            else if (paused) all.addAll(view.paused.keySet());
+            else view.active.forEach(c -> all.add(c.goal));
             all.sort(Comparator.comparing(g -> g.title));
         }
         else for (Goal g : view.tasks.goals)
@@ -367,7 +422,8 @@ final class TaskBook extends JPanel
         if (!list.isEmpty()) goals.setSelectedIndex(index);
         changing = false;
         if (reset && !list.isEmpty()) goals.ensureIndexIsVisible(0);
-        String scope = pool ? (view.mode == 0 ? " eligible" : " " + TIERS[view.mode] + " rolls") : view.hideCompleted ? " unfinished" : " tasks";
+        String scope = pool ? " rollable" : blocked ? " blocked" : paused ? " paused" : active ? " active"
+            : view.hideCompleted ? " unfinished" : " tasks";
         matches.setText(Catalog.num(results())+" of "+Catalog.num(all.size())+scope
             +"   ·   Completed "+view.tasks.fraction()+"   ·   Wilderness "+(view.risk ? "on" : "off")
             +"   ·   "+(view.members ? "Members" : "Free world"));
@@ -396,12 +452,25 @@ final class TaskBook extends JPanel
     private void explainGoal(Goal selected)
     {
         detail.removeAll();
-        boolean indexed = selected != null && !POOL.equals(tierFilter.getSelectedItem());
-        TrackerView.Card active = selected == null || indexed ? null : view.active.stream().filter(a -> a.goal.id.equals(selected.id)).findFirst().orElse(null);
+        boolean indexed = selected != null && tierFilter.getSelectedIndex() < TIERS.length;
+        // A newly drawn goal can also be the same object in Blocked rolls.
+        // Use the selected page to distinguish the two views of that task.
+        boolean paused = PAUSED.equals(tierFilter.getSelectedItem());
+        boolean blocked = BLOCKED.equals(tierFilter.getSelectedItem());
+        TrackerView.Card active = selected == null || indexed || paused || blocked ? null
+            : view.active.stream().filter(a -> a.goal.id.equals(selected.id)).findFirst().orElse(null);
         Goal g = active == null ? selected : active.goal;
         if (g == null)
         {
-            detail.add(label(view.hideCompleted && query.getText().isEmpty()
+            boolean emptyPool = POOL.equals(tierFilter.getSelectedItem()) && view.eligible == 0;
+            if (emptyPool && !view.blocked.isEmpty())
+            {
+                JButton why = button("0 rollable · View " + view.blocked.size() + " blocked");
+                why.addActionListener(e -> showRolls(BLOCKED));
+                detail.add(why, BorderLayout.NORTH);
+            }
+            else detail.add(label(emptyPool ? "Check tier and activity access."
+                : view.hideCompleted && query.getText().isEmpty()
                 ? "No unfinished tasks here." : "No matches. Try another filter.", ASH,13));
         }
         else
@@ -429,18 +498,20 @@ final class TaskBook extends JPanel
             header.add(summary);
             header.add(wiki(g.title, () -> Wiki.open(g)),BorderLayout.EAST);
             sheet.add(header,BorderLayout.NORTH);
-            JScrollPane inner = scroll(description(g));
+            String reason = indexed ? view.readiness.get(g) : paused ? view.paused.get(g)
+                : blocked ? view.blocked.get(g) : null;
+            JScrollPane inner = scroll(description(g, reason));
             inner.setOpaque(false);
             inner.getViewport().setOpaque(false);
             sheet.add(inner);
-            JPanel foot = transparent(new GridLayout(indexed ? 2 : 3,1,0,3));
+            JPanel foot = transparent(new GridLayout(indexed || paused || blocked ? 2 : 3,1,0,3));
             foot.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(1,0,0,0,TRACK),
                 BorderFactory.createEmptyBorder(10,0,0,0)));
             boolean done = indexed && view.tasks.done(g);
             String status = done ? "COMPLETED" : indexed ? "ACCOUNT PROGRESS"
-                : active == null ? "WHEN ASSIGNED" : "ACTIVE TASK";
+                : paused ? "PAUSED" : blocked ? "BLOCKED" : active == null ? "WHEN ASSIGNED" : "ACTIVE TASK";
             foot.add(label(status,done ? MINT : accent(g.category),larger ? 12 : 10));
-            if (!indexed) foot.add(label(signal(g), PAPER,larger ? 15 : 13));
+            if (!indexed && !paused && !blocked) foot.add(label(signal(g), PAPER,larger ? 15 : 13));
             String progress = indexed ? view.tasks.progress(g) : active == null
                 ? "Goal    ·    "+Catalog.num(g.amount)+" "+g.unit : active.counter;
             foot.add(label(progress,done ? MINT : PAPER,larger ? 15 : 13));
@@ -453,7 +524,7 @@ final class TaskBook extends JPanel
 
     // A text pane tracks the viewport width, keeping the description
     // readable when large text or a narrow window needs an extra line.
-    private JTextPane description(Goal goal)
+    private JTextPane description(Goal goal, String reason)
     {
         JTextPane text = new JTextPane();
         text.setEditable(false);
@@ -461,9 +532,10 @@ final class TaskBook extends JPanel
         text.setBorder(BorderFactory.createEmptyBorder(0,0,0,4));
         text.setFont(font(larger ? 16 : 14,false));
         text.setForeground(PAPER);
-        text.setText(goal.title + "\n\n" + goal.detail);
+        text.setText(goal.title + (reason == null ? "\n\n" : "\n" + reason + "\n\n") + goal.detail);
+        text.setToolTipText(reason);
         javax.swing.text.SimpleAttributeSet titleStyle = new javax.swing.text.SimpleAttributeSet();
-        javax.swing.text.StyleConstants.setFontSize(titleStyle, larger ? 23 : 21);
+        javax.swing.text.StyleConstants.setFontSize(titleStyle, larger ? 21 : 19);
         javax.swing.text.StyleConstants.setBold(titleStyle, true);
         text.getStyledDocument().setCharacterAttributes(0,goal.title.length(),titleStyle,false);
         text.setCaretPosition(0);
@@ -480,10 +552,7 @@ final class TaskBook extends JPanel
             select(1);
             return;
         }
-        tier(POOL);
-        category(ALL);
-        filter("");
-        select(0);
+        showRolls(ACTIVE);
         for (int i=0; i<results(); i++)
         {
             if (goals.getModel().getElementAt(i).id.equals(goal.id))

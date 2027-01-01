@@ -23,6 +23,7 @@ final class ProgressWindow extends JPanel
     private boolean large, detail, drill;
     private String category, selected, source;
     private boolean nextTier;
+    private int preview;
     private String blocker;
     private int returnOffset;
     private TrackerView view;
@@ -73,7 +74,7 @@ final class ProgressWindow extends JPanel
             changed = !view.stats.equals(next.stats) || view.tasks.completed() != next.tasks.completed()
                 || view.tasks.goals.size() != next.tasks.goals.size() || view.members != next.members;
         view = next;
-        if (newPlayer) nextTier = false;
+        if (newPlayer) { nextTier = false; preview = 0; }
         if (nextTier)
         {
             if (followRank || !view.logSynced)
@@ -81,7 +82,7 @@ final class ProgressWindow extends JPanel
                 blocker = null;
                 returnOffset = 0;
             }
-            tier = view.tier;
+            tier = preview == 0 ? view.tier : preview;
             if (changed) rebuild(!followRank);
             return;
         }
@@ -104,6 +105,7 @@ final class ProgressWindow extends JPanel
     {
         if (view == null || requested < 1 || requested >= TIERS.length) return;
         nextTier = false;
+        preview = 0;
         if (!view.showCharacter && CHARACTER.equals(category)) reset();
         tier = requested;
         source = null;
@@ -147,6 +149,7 @@ final class ProgressWindow extends JPanel
         }
         if (rank == 0) return false;
         nextTier = false;
+        preview = 0;
         tier = rank;
         reset();
         category = owner.category;
@@ -228,7 +231,7 @@ final class ProgressWindow extends JPanel
         if (selected == null) detail = false;
         JPanel top = clear(new BorderLayout(0,6));
         JPanel tiers = clear(new GridLayout(1,8,3,0));
-        JButton upcoming = tab("Next tier",nextTier,view.complete,this::openNextTier);
+        JButton upcoming = tab("Next tier",nextTier && preview == 0,view.complete,this::openNextTier);
         upcoming.setToolTipText("What is left to finish " + TIERS[view.tier] + "?");
         tiers.add(upcoming);
         for (int i=1; i<TIERS.length; i++)
@@ -236,7 +239,7 @@ final class ProgressWindow extends JPanel
             int rank = i;
             List<Progress.Check> goals = view.inspectChecks(i);
             int done = (int)goals.stream().filter(Progress.Check::met).count();
-            JButton b = tab(TIERS[i],!nextTier && tier == i,view.ranks[i].finished(),() -> inspect(rank));
+            JButton b = tab(TIERS[i],(!nextTier || preview != 0) && tier == i,view.ranks[i].finished(),() -> inspect(rank));
             b.setToolTipText(TIERS[i]+"   "+pair(done,goals.size())+" requirements");
             tiers.add(b);
         }
@@ -274,10 +277,63 @@ final class ProgressWindow extends JPanel
         SwingUtilities.invokeLater(() -> pane.getVerticalScrollBar().setValue(value));
     }
 
-    private void openNextTier()
+    // Each row opens the exact list of unmet targets, including any inherited
+    // shortfall. Only the current-rank preview follows promotions automatically.
+    JPanel road(Runnable showChecks)
+    {
+        JPanel page = clear(new BorderLayout(0, 6));
+        JPanel head = clear(new BorderLayout());
+        head.add(label("Road to Grandmaster", ORANGE, true));
+        head.add(label("Hiscores · " + view.publicScore.label(), TAN, false), BorderLayout.EAST);
+        page.add(head, BorderLayout.NORTH);
+        if (!view.logSynced)
+        {
+            page.add(caption("Sync your Collection Log to see all seven tiers.", TAN));
+            return page;
+        }
+        JPanel list = clear(new GridLayout(7, 1, 0, 3));
+        for (int i = 1; i < TIERS.length; i++)
+        {
+            int rank = i;
+            List<Progress.Check> targets = view.promotionChecks(i);
+            int total = targets.size();
+            int done = (int)targets.stream().filter(Progress.Check::met).count();
+            String left = done == total ? "Complete" : (total - done) + " remaining";
+            boolean current = rank == view.tier;
+            Row row = row("Preview " + TIERS[i], current, () ->
+            {
+                preview(rank == view.tier ? 0 : rank);
+                showChecks.run();
+            });
+            JPanel name = clear(new BorderLayout());
+            name.setPreferredSize(new Dimension(185, 1));
+            name.add(image(() -> ThemeArt.tier(rank), 40), BorderLayout.WEST);
+            name.add(label(TIERS[i], current ? ORANGE : Color.WHITE, true));
+            row.body.add(name, BorderLayout.WEST);
+            row.body.add(meter(done, total, total == 0 ? "—" : 100 * done / total + "%"));
+            JLabel status = label(left, done == total ? DONE : TAN, false);
+            status.setHorizontalAlignment(SwingConstants.RIGHT);
+            status.setPreferredSize(new Dimension(165, 1));
+            row.body.add(status, BorderLayout.EAST);
+            row.setToolTipText(TIERS[i] + " · " + pair(done,total) + " met. Click to inspect requirements.");
+            list.add(row);
+        }
+        page.add(list);
+        JPanel foot = clear(new GridLayout(2, 1));
+        foot.add(caption("Personal · " + TIERS[view.tier] + " " + view.promotionPercent
+            + "%   ·   Select a row to preview requirements.", ORANGE));
+        foot.add(caption(view.scoreHint(), TAN));
+        page.add(foot, BorderLayout.SOUTH);
+        return page;
+    }
+
+    private void openNextTier() { preview(0); }
+
+    private void preview(int rank)
     {
         nextTier = true;
-        tier = view.tier;
+        preview = rank;
+        tier = rank == 0 ? view.tier : rank;
         source = blocker = null;
         returnOffset = 0;
         rebuild(false);
@@ -302,15 +358,16 @@ final class ProgressWindow extends JPanel
             remaining.add(c);
             if ((c.category + "/" + c.title).equals(blocker)) focus = c;
         }
-        int total = view.promotionChecks().size();
+        int total = view.promotionChecks(tier).size();
         int done = total - remaining.size();
-        String goal = tier == 7 ? "Grandmaster" : TIERS[tier] + " to " + TIERS[tier+1];
+        String goal = preview != 0 ? "Preview · " + TIERS[tier]
+            : tier == 7 ? "Grandmaster" : TIERS[tier] + " to " + TIERS[tier+1];
         JPanel head = inset();
         JPanel summary = clear(new BorderLayout(8,0));
         int destination = Math.min(7,tier+1);
         summary.add(image(() -> ThemeArt.tier(destination),32),BorderLayout.WEST);
         summary.add(label(goal,ORANGE,true));
-        summary.add(label(pair(done,total) + " met    " + (100 * done / total) + "%",DONE,true),BorderLayout.EAST);
+        summary.add(label(pair(done,total) + " met    " + (100 * done / Math.max(total,1)) + "%",DONE,true),BorderLayout.EAST);
         head.add(summary,BorderLayout.NORTH);
         head.add(meter(done,total,null));
         panel.add(head,BorderLayout.NORTH);
@@ -342,8 +399,9 @@ final class ProgressWindow extends JPanel
         panel.add(box);
         if (remaining.isEmpty())
         {
-            JLabel finish = label("Grandmaster complete",DONE,true);
-            finish.setName("Grandmaster complete");
+            String result = preview == 0 ? "Grandmaster complete" : TIERS[tier] + " requirements met";
+            JLabel finish = label(result,DONE,true);
+            finish.setName(result);
             finish.setHorizontalAlignment(SwingConstants.CENTER);
             box.add(finish);
             return panel;

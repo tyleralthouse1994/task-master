@@ -251,6 +251,17 @@ public final class ProgressWindowTest
                 book.present(recorded);
                 click(book,"History");
                 check(find(book,"Wiki") != null,"history Wiki");
+                click(book,"Road");
+                for (int i = 1; i < 8; i++)
+                    hitRow(book, "Preview " + Snapshot.TIERS[i]);
+                click(book,"Preview Master");
+                check(find(book, "Remaining Quests and miniquests") != null && find(book, "Remaining Dragon warhammer") == null, "preview only unmet Master requirements");
+                click(book, "Road");
+                click(book, "Preview Medium");
+                check(find(book, "Remaining Combat level") != null, "preview earned tier");
+                click(book, "Road");
+                click(book, "Preview Beginner");
+                check(find(book, "Beginner requirements met") != null, "completed tier preview");
                 book.present(new TrackerView(Fixtures.max(),board,true));
                 click(book,"Progress");
                 for (int i=1;i<=7;i++) click(book,Snapshot.TIERS[i]);

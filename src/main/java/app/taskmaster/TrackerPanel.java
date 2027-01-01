@@ -46,6 +46,7 @@ final class TrackerPanel extends JPanel
     private PanelStyle layoutStyle = PanelStyle.COMPACT;
     private boolean larger;
     private Consumer<TrackerView> handler = v -> {};
+    private BiConsumer<TrackerView,String> rerollHandler = (v, id) -> {};
     private Consumer<String> pinHandler = id -> {};
     private String status, expanded, pinned;
     private TrackerView view;
@@ -64,6 +65,9 @@ final class TrackerPanel extends JPanel
     final JButton roll = new Action("Roll a task");
     private final Action open = new Action("Tasks, ranks & history");
     private final Action inspect = new Action("Inspect");
+    private final Action reroll = new Action("Reroll");
+    private final Action paused = new Action("Paused tasks");
+    private final Action blocked = new Action("Blocked rolls");
     private final Action pin = new Action("Pin");
     private final Action wiki = new Action("Wiki");
     private final Action[] cards = new Action[Board.SIZE];
@@ -128,6 +132,12 @@ final class TrackerPanel extends JPanel
         hiscores.addActionListener(e -> net.runelite.client.util.LinkBrowser.browse(
             "https://task-master-hiscores.tyleralthouse1994.chatgpt.site/"));
         body.add(inspect);
+        body.add(paused);
+        body.add(blocked);
+        body.add(reroll);
+        paused.addActionListener(e -> openRolls(TaskBook.PAUSED));
+        blocked.addActionListener(e -> openRolls(TaskBook.BLOCKED));
+        reroll.addActionListener(e -> confirmReroll());
         body.add(pin);
         body.add(wiki);
         wiki.setToolTipText("Open the Old School RuneScape Wiki in your browser");
@@ -177,6 +187,7 @@ final class TrackerPanel extends JPanel
     }
 
     void onMode(BiConsumer<TrackerView,Integer> handler) { modeHandler = handler; }
+    void onReroll(BiConsumer<TrackerView,String> handler) { rerollHandler = handler; }
     void onRoll(Consumer<TrackerView> handler) { this.handler = handler; }
     void onPin(Consumer<String> handler) { this.pinHandler = handler; }
 
@@ -275,6 +286,26 @@ final class TrackerPanel extends JPanel
     void guide(Runnable action) { guide = action; }
     void guide(TaskBook target) { embedded = target; }
 
+    private void confirmReroll()
+    {
+        TrackerView before = view;
+        Goal goal = details();
+        if (goal == null || !reroll.isEnabled()) return;
+        Object[] options = {"Keep task", "Reroll"};
+        int answer = JOptionPane.showOptionDialog(this, new Object[]{
+            goal.title, "Replace this assignment and reset your streak?",
+            "Progress on this roll will be lost. Account unlocks stay saved."},
+            "Task Master · Reroll", JOptionPane.DEFAULT_OPTION, JOptionPane.QUESTION_MESSAGE, null, options, options[0]);
+        if (answer == 1 && before == view && goal == details()) rerollHandler.accept(before, goal.id);
+    }
+
+    private void openRolls(String filter)
+    {
+        openBook(null);
+        TaskBook target = embedded != null ? embedded : book;
+        if (target != null) target.showRolls(filter);
+    }
+
     private void openBook(Goal goal)
     {
         if (view == null) return;
@@ -359,6 +390,10 @@ final class TrackerPanel extends JPanel
         observed = reset ? Map.of() : additions(next);
         view = next;
         if (details() == null) expanded = null;
+        if (view != null)
+            hiscores.setToolTipText("<html>Public score · " + view.publicScore.label()
+                + "<br>" + view.scoreHint()
+                + "<br>Click for standings. Right-click for publishing controls.</html>");
         status = message;
         roll.setEnabled(view != null && view.canRoll);
         roll.setVisible(roll.isEnabled());
@@ -547,7 +582,7 @@ final class TrackerPanel extends JPanel
             mode.setText(choosing ? "Cancel" : view == null || view.mode == 0
                 ? "Mode · Progression" : "Sandbox · " + Snapshot.TIERS[view.mode]);
             canvas.compose(view, status, pinned, expanded, observed, roll, cards, inspect, pin, wiki,
-                mode, choices, choosing, hiscores);
+                mode, choices, choosing, hiscores, reroll, paused, blocked);
         }
 
         @Override protected void paintComponent(Graphics graphics)

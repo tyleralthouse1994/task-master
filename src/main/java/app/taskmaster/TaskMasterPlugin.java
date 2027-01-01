@@ -90,6 +90,7 @@ public class TaskMasterPlugin extends Plugin
         panel = new TrackerPanel();
         hiscores = new HiscoresClient(config, http, gson);
         panel.onRoll(this::roll);
+        panel.onReroll(this::reroll);
         panel.onMode(this::selectTier);
         panel.onPin(this::pin);
         art = new ClientArt(itemManager, spriteManager, clientThread, () ->
@@ -218,6 +219,12 @@ public class TaskMasterPlugin extends Plugin
         if (view != null && view == latest && board != null && ready) board.request();
     }
 
+    private synchronized void reroll(TrackerView view, String id)
+    {
+        if (view != null && view == latest && view.logSynced && board != null && ready)
+            board.requestReroll(id);
+    }
+
     private synchronized void selectTier(TrackerView view, int mode)
     {
         if (view != null && view == latest && view.logSynced && board != null && ready)
@@ -227,6 +234,7 @@ public class TaskMasterPlugin extends Plugin
     private void clear(String message)
     {
         ready = false;
+        overlay.reset();
         profile = null;
         enrollment = null;
         publishingStatus = publishingName = null;
@@ -262,9 +270,7 @@ public class TaskMasterPlugin extends Plugin
         HiscoresEnrollment entry = enrollment;
         boolean enabled = config.publishCharacters();
         TrackerView view = latest;
-        boolean synced = view != null && player.equals(view.name) && view.logSynced && view.promotionPercent >= 0;
-        HiscoresEnrollment.Request request = entry.poll(player, enabled, System.currentTimeMillis(),
-            synced ? view.tier : 0, synced ? view.promotionPercent : -1);
+        HiscoresEnrollment.Request request = entry.poll(player, enabled, System.currentTimeMillis(), view);
         String saved = entry.saveIfChanged(gson);
         if (saved != null) profiles.setRSProfileConfiguration(TrackerConfig.GROUP, HiscoresEnrollment.KEY, saved);
         if (request != null && !hiscores.send(request.action, request.name, request.code,
@@ -507,6 +513,8 @@ public class TaskMasterPlugin extends Plugin
         boolean advanced = previous != null && previous.logSynced && reader.state.synced
             && previous.risk == reader.state.risk
             && (previous.tier < reader.state.tier || (!previous.complete && reader.state.complete));
+        if (advanced && config.celebrate() && config.overlay())
+            overlay.promote(reader.state.tier, reader.state.complete);
         if (advanced && config.tierAlerts())
         {
             notifier.notify(reader.state.complete ? "Task Master · Grandmaster complete!"

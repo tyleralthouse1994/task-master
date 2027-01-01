@@ -77,6 +77,16 @@ public class PanelTest
         throw new AssertionError("Missing button " + text);
     }
 
+    private static boolean visibleLabel(Component c, String text)
+    {
+        if (!c.isVisible()) return false;
+        if (c instanceof javax.swing.JLabel && text.equals(((javax.swing.JLabel)c).getText())) return true;
+        if (c instanceof Container)
+            for (Component child : ((Container)c).getComponents())
+                if (visibleLabel(child, text)) return true;
+        return false;
+    }
+
     private static void sidebarLayout()
     {
         Snapshot s = Fixtures.max();
@@ -150,25 +160,39 @@ public class PanelTest
             book.present(view);
             check(book.results() == view.tasks.goals.size(), "all tiers by default");
             book.tier("Current pool");
-            check(book.results() == view.eligible, "eligible goals");
+            check(book.results() == view.eligible && view.eligible == 0 && !view.canRoll,
+                "full board has no eligible rolls");
+            book.showRolls(TaskBook.BLOCKED);
+            check(book.results() == b.pool().size(), "full board explains all blocked rolls");
+            check(visibleLabel(book, "BLOCKED"), "blocked page identifies blocked rolls");
+            book.showRolls("Active tasks");
+            check(book.results() == 3 && visibleLabel(book, "ACTIVE TASK") && !visibleLabel(book, "BLOCKED"),
+                "active tasks keep their progress label even when the same goal cannot roll again");
+            Board free = new Board(new Board.Save(), new java.util.Random(23));
+            free.tick(s, 1);
+            TrackerView open = new TrackerView(s, free);
+            book.present(open);
+            book.tier("Current pool");
+            check(book.results() == open.eligible && open.eligible > 0 && open.canRoll, "available rolls");
             book.filter("xyz-nonexistent");
             check(book.results() == 0, "empty");
             book.filter("clue");
             check(book.results() > 0, "search");
             int filtered = book.results();
-            book.present(view);
+            book.present(open);
             check(book.results() == filtered, "preserve filter");
             book.filter("");
             book.category("Clues");
-            check(book.results() == view.groups.get("Clues").size(), "clue category");
+            check(book.results() == open.groups.get("Clues").size(), "clue category");
             book.category("All categories");
-            check(book.results() == view.eligible, "restore categories");
+            check(book.results() == open.eligible, "restore categories");
+            book.present(view);
             for (PanelStyle style : PanelStyle.values())
             {
                 panel.style(style);
                 for (int width : new int[]{220,242}) paint(panel, width, 595);
             }
-            for (int i = 0; i < 4; i++)
+            for (int i = 0; i < 5; i++)
             {
                 book.select(i);
                 paint(book,640,480);

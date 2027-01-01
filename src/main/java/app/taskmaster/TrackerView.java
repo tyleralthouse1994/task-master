@@ -15,8 +15,11 @@ final class TrackerView
         final String counter;
         final double fraction;
 
-        Card(Assignment a)
+        final boolean replaceable;
+
+        Card(Assignment a, boolean replaceable)
         {
+            this.replaceable = replaceable;
             goal = a.goal;
             progress = a.progress;
             counter = Catalog.num(progress) + " / " + Catalog.num(goal.amount) + " " + goal.unit;
@@ -36,7 +39,11 @@ final class TrackerView
     final int rollTier;
     final int total;
     final int combat;
-    final int rollsCompleted;
+    final PublicScore publicScore;
+    final int rollsCompleted, rolls, rerolls, streak, bestStreak;
+    final Map<Goal, String> blocked = new LinkedHashMap<>();
+    final Map<Goal, String> paused = new LinkedHashMap<>();
+    final Map<Goal, String> readiness = new LinkedHashMap<>();
     final TaskIndex tasks;
     final boolean showCharacter;
     final int eligible;
@@ -84,8 +91,8 @@ final class TrackerView
         risk = s.risk;
         logSynced = s.logged != null;
         tier = s.tier;
-        // The sidebar and external board share this one snapshot of earned
-        // progress. The sandbox selection and display filters have no effect.
+        publicScore = PublicScore.earned(s);
+        // Personal progression retains the player's chosen safety settings.
         List<Progress.Check> earned = logSynced ? promotionChecks() : List.of();
         int met = 0;
         for (Progress.Check check : earned) if (check.met()) met++;
@@ -104,28 +111,96 @@ final class TrackerView
         }
         rollsCompleted = board.save.completed;
         tasks = new TaskIndex(s, capes);
-        parked = board.save.parked.size();
-        eligible = board.pool().size();
+        rolls = board.save.rolls;
+        rerolls = board.save.rerolls;
+        streak = board.save.streak;
+        bestStreak = board.save.bestStreak;
+        for (Assignment a : board.save.parked) pause(a, board.resumeHint(a, s));
+        for (Assignment a : board.save.disabled) pause(a, board.resumeHint(a, s));
+        for (int i = 0; i < Snapshot.TIERS.length; i++)
+        {
+            Board.Slots slots = board.save.paused.get(i);
+            if (slots == null) continue;
+            String resume = "Switch to " + (i == 0 ? "Progression" : "Sandbox · " + Snapshot.TIERS[i]) + ".";
+            for (List<Assignment> list : List.of(slots.active, slots.parked, slots.disabled))
+                for (Assignment a : list) pause(a, resume);
+        }
+        parked = paused.size();
         history = List.copyOf(board.save.history);
         counts = new LinkedHashMap<>(board.save.counts);
         for (Assignment a : board.save.active)
         {
-            if (logSynced || QuestRoutes.onIsland(s)) active.add(new Card(a));
+            if (logSynced || QuestRoutes.onIsland(s)) active.add(new Card(a, logSynced && board.canReplace(a)));
         }
+        Map<String, String> byKey = new LinkedHashMap<>();
+        int count = 0;
         for (Goal g : board.pool())
         {
-            groups.computeIfAbsent(g.category, k -> new ArrayList<>()).add(g);
+            String reason = board.blocked(g, null);
+            if (reason == null)
+            {
+                groups.computeIfAbsent(g.category, k -> new ArrayList<>()).add(g);
+                count++;
+            }
+            else blocked.put(g, reason);
+            byKey.put(g.key, reason == null ? "Available in Current pool." : reason);
+        }
+        eligible = count;
+        int caTarget = Milestones.requiredPoints(s, rollTier);
+        for (Goal g : tasks.goals)
+        {
+            if (tasks.done(g)) continue;
+            String status = byKey.get(g.key);
+            if (!logSynced) status = "Sync your Collection Log to check availability.";
+            else if (mode != 0 && g.tier != mode) status = "Sandbox is limited to " + Snapshot.TIERS[mode] + ".";
+            else if (g.tier > rollTier && (status == null || !g.key.startsWith("quest:") && !g.key.startsWith("ca:")))
+                status = "Reach " + Snapshot.TIERS[g.tier] + " or choose its sandbox board.";
+            else if (status == null) status = accessHint(s, g, board.save.mediumPetRolled, caTarget);
+            readiness.put(g, status);
         }
     }
 
-    // A higher quota can take a shared item from a previously satisfied
-    // page. Show the resulting deficit even when its numeric target is flat.
-    List<Progress.Check> promotionChecks()
+    private String accessHint(Snapshot s, Goal g, boolean petRolled, int caTarget)
     {
-        List<Progress.Check> current = tierChecks(tier);
-        for (Progress.Check c : ranks[tier].checks)
-            if (!c.met() && !current.contains(c)) current.add(c);
-        return current;
+        if (g.category.equals("Pets") && rollTier == 3 && petRolled) return "Your Medium pet roll has been used.";
+        if (g.key.startsWith("quest:"))
+        {
+            String need = QuestRoutes.prerequisite(s, g.key);
+            if (!need.isEmpty()) return "Requires " + need + ".";
+            return "Quest rolls follow the remaining points target and prerequisites.";
+        }
+        if (!members) return "Check members access and the current tier requirements.";
+        if (g.key.startsWith("ca:"))
+        {
+            if (s.value("ca:points") >= caTarget)
+                return "Combat Achievement points target met for this tier.";
+            return "Requires an accessible encounter in the current Combat Achievement difficulty.";
+        }
+        if (g.category.equals("Diaries")) return "Complete the earlier diaries for this region first.";
+        if (g.key.startsWith("log:"))
+        {
+            Page page = Page.OWNER.get(g.key);
+            if (mode != 0 && page != null && mode > 1 &&
+                ranks[mode].allocation.credit.getOrDefault(page, 0) < ranks[mode - 1].allocation.target(page))
+                return "Finish this page’s previous tier target first.";
+            return "Check access to the activity and the remaining slots for this tier.";
+        }
+        return "Check the previous tier’s thresholds and activity requirements.";
+    }
+
+    private void pause(Assignment a, String reason)
+    {
+        // Two boards may hold the same objective. Keep both independent rows.
+        Goal g = a.goal;
+        Goal row = new Goal(g.id, g.category, g.tier, g.title, g.detail, g.key, g.amount, g.unit);
+        paused.put(row, new Card(a, false).counter + " saved. " + reason);
+    }
+
+    List<Progress.Check> promotionChecks() { return promotionChecks(tier); }
+
+    List<Progress.Check> promotionChecks(int rank)
+    {
+        return ranks[rank].targets(ranks[rank - 1], true);
     }
 
     /** The optional character block always describes the inspected tier,
@@ -145,16 +220,15 @@ final class TrackerView
      * new or increased targets, independent of the player's active assignment. */
     List<Progress.Check> tierChecks(int rank)
     {
-        Map<String, Integer> previous = new LinkedHashMap<>();
-        if (rank > 1)
-        {
-            for (Progress.Check c : ranks[rank - 1].checks)
-                previous.put(c.category + "/" + c.title, c.need);
-        }
-        List<Progress.Check> current = new ArrayList<>();
-        for (Progress.Check c : ranks[rank].checks)
-            if (c.need > previous.getOrDefault(c.category + "/" + c.title, 0)) current.add(c);
-        return current;
+        return ranks[rank].targets(ranks[rank - 1], false);
+    }
+
+    String scoreHint()
+    {
+        if (!logSynced) return "Sync your Collection Log for your public score.";
+        if (publicScore.tier != tier || publicScore.percent != promotionPercent)
+            return "Hiscores differ because they include Wilderness goals and shared drops.";
+        return "Hiscores include Wilderness goals. Sandbox changes rolls only.";
     }
 
     String stat(String key)

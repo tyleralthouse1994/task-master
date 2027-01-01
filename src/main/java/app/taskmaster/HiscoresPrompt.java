@@ -57,7 +57,8 @@ final class HiscoresPrompt
 
         JLabel details = new JLabel("<html><body style='width: 270px'>"
             + "<b>Every character you play on this RuneLite profile</b> will join automatically. "
-            + "Anyone can see each character’s display name, earned tier and progress percentage."
+            + "Anyone can see each character’s display name, earned tier and progress percentage. "
+            + "All tiers use the full requirements, including Wilderness goals. Sandbox choices never affect rank."
             + "<p style='margin-top:8px'>Task Master also sends a separate private removal code "
             + "for each character when syncing. No game password or website login is needed.</p>"
             + "<p style='margin-top:8px;color:#ffbf72'>" + TrackerConfig.PUBLISH_WARNING + "</p>"

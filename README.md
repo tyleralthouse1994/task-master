@@ -36,7 +36,23 @@ Click **View collection log** at the bottom of the default sidebar to open Task 
 
 Click **Sandbox · Master** in the sidebar and choose **Progression**. Each character has separate boards for Progression and each sandbox tier. Inactive boards pause. Real unlocks still count toward your earned tier.
 
-Choose **Progress → Next tier** in the guide to see what’s left for promotion. Click a row to inspect it. **Skills** shows base levels. **History** lists the last 14 completed rolls and your lifetime count.
+Choose **Progress → Next tier** to see exactly what’s left for promotion. Click a row to inspect it. **Skills** shows base levels.
+
+### Road to Grandmaster
+
+Choose **Road** to see all seven tiers at once. Each bar shows the percentage of requirements met. Click any tier to preview its remaining goals, including requirements carried forward from earlier tiers. The current tier follows promotions. Previewing a tier leaves your rolls alone. The footer shows your personal score and the header shows the score used by the community hiscores. Both are available privately, even when publishing is off.
+
+### Active, paused and blocked tasks
+
+In **Tasks**, choose **Current pool** to see what you can roll into an empty slot now. With three active tasks, this list is empty. **Blocked rolls** explains which assignment overlaps or why you need a free slot. For example, a single active Combat Achievement blocks all other Combat Achievement rolls. The sidebar links to those explanations when a slot is free but nothing can roll.
+
+Choose **Paused tasks** to see saved counters, the reason for each pause and how to resume. This includes other boards, members tasks on a free world and tasks suspended by your Wilderness setting. **Active tasks** shows just the current board.
+
+### Streaks and history
+
+Expand a card and choose **Reroll** to replace it with a different available assignment. Confirming a successful replacement resets your streak and gives up that roll’s partial counter. Your character’s unlocks remain intact. If the task advances while waiting for the next reading, the advancement takes priority. If there is no alternate roll, the button is disabled.
+
+**History** shows total rolls, completions, rerolls, current and best streaks and your three most completed categories. Every completed assignment adds to the streak across boards. Switching modes, pausing or retiring an unavailable task leaves the streak intact. A reroll counts as one new roll. The ten most recent accomplishments appear first, followed by up to four earlier entries. On upgrading, previously completed and saved tasks count toward the initial roll total. Older versions did not record retired tasks.
 
 ![Progress shows the 38 remaining requirements for Oakleaf to advance from Medium to Hard](docs/setup/progress.png)
 
@@ -54,9 +70,13 @@ Play on a regular world. Your name can appear on the board as soon as Jagex list
 
 ### How the website ranks progress
 
-The **Task progress** tab sorts by earned tier first, then by the percentage shown at the top of your sidebar. Grandmaster at 1% beats Medium at 56%, which beats Beginner at 99%. Equal tier and percentage share a rank. Sandbox only changes your rolls. A Medium character rolling Grandmaster tasks still appears as Medium.
+The **Task progress** tab sorts by earned public tier first, then by the percentage shown on **Road** beside **Hiscores**. Grandmaster at 1% beats Medium at 56%, which beats Beginner at 99%. Equal tier and percentage share a rank.
 
-The site labels this as plugin-reported progress. It reflects the character’s current requirements, including any exemptions. Jagex does not verify Task Master progress. The other tabs use [official OSRS Hiscores](https://secure.runescape.com/m=hiscore_oldschool/overall) values for collections, total level, XP and clues. Official scores are checked once they’re six hours old. The open website refreshes every minute.
+The plugin checks the full requirements in order, starting with Beginner. **Grandmaster requires finishing every tier through Master.** Selecting Grandmaster in Sandbox only changes the tasks you can roll. Real unlocks earned during sandbox play still count. A character whose first unfinished tier is Medium under the full rules appears as Medium.
+
+Your personal sidebar can differ from the public rank in either direction. Public scores always include Wilderness requirements and use the full set of eligible drops. Blocking dangerous tasks changes local quotas and can also move a shared item between pages. The public calculation respects game-provided account exemptions. It never changes your safety settings or sends those settings to the site.
+
+The site labels this as plugin-reported progress. It uses the most recently synced public score. Jagex does not verify Task Master progress. The other tabs use [official OSRS Hiscores](https://secure.runescape.com/m=hiscore_oldschool/overall) values for collections, total level, XP and clues. Official scores are checked once they’re six hours old. The open website refreshes every minute.
 
 ### Connect an existing entry
 
@@ -131,10 +151,10 @@ Style settings follow the active RuneLite settings profile. Character progress a
 
 - Rolls favor variety. When alternatives exist, the board steers away from the last encounter, consecutive Combat Achievements and three assignments in one category. A recent activity gradually returns to normal odds over the next four completions. If very few tasks remain, the board can repeat an eligible activity. Access restrictions still apply.
 - **Keep three tasks active** automatically fills openings. The default is one roll per click.
-- **Block Wilderness and dangerous PvP** starts checked. Uncheck it to opt in. It pauses affected assignments and removes dangerous requirements from Task Master’s own ranks, including inaccessible quest chains, diary goals and outstanding Grandmaster combat points. Restoring them may change your displayed tier. Your real stats, game log and history stay intact.
+- **Block Wilderness and dangerous PvP** starts checked. Uncheck it to opt in. It pauses affected assignments and removes dangerous requirements from your personal progression, including inaccessible quest chains, diary goals and outstanding Grandmaster combat points. Restoring them may change your displayed tier. Your real stats, game log and history stay intact.
 - A shared drop with a safe source can still count. Safe PvP minigames such as Last Man Standing remain available. The game can assign a Wilderness step on a clue. Skip that scroll and pursue the same reward from another one. Task Master cannot control game-generated steps or prevent travel into the Wilderness.
 - **Optional Grandmaster capes** adds short raid and competitive LMS goals. Open the Ferox LMS scoreboard to update wins. These goals never affect promotion.
-- **Task completed** and **Tier advanced** control notifications independently. Sound effects are optional and start off.
+- **Task completed** and **Tier advanced** control notifications independently. Sound effects are optional and start off. **Promotion animation** is also off by default. Enable it for a short banner in the progress overlay. It respects the overlay’s combat and bank visibility settings.
 
 ## Tracking limits
 
@@ -146,7 +166,7 @@ The plugin uses RuneLite profile configuration for task history, active progress
 
 ## Development
 
-Version 5.2.0 targets Java 11 and was tested with JDK 21 and Gradle 8.10 against RuneLite 1.13.10. The project includes the Gradle 8.14.3 wrapper. The build uses the latest RuneLite release by default. The following commands pin the tested API.
+Version 5.3.0 targets Java 11. The reference build uses JDK 21 and Gradle 8.14.3 against RuneLite 1.13.10. The project includes the Gradle 8.14.3 wrapper. The build uses the latest RuneLite release by default. The following commands pin the tested API.
 
 ```text
 gradlew.bat -PclientVersion=1.13.10 clean check jar

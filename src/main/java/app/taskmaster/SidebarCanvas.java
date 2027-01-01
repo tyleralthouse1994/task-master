@@ -308,7 +308,7 @@ final class SidebarCanvas
     }
 
     private void task(TrackerView v, Progress p, TrackerView.Card card, boolean first,
-        boolean pinned, boolean expanded, List<Integer> earned, JButton action, JButton inspect, JButton pin, JButton wiki)
+        boolean pinned, boolean expanded, List<Integer> earned, JButton action, JButton inspect, JButton pin, JButton wiki, JButton reroll)
     {
         Goal goal = card.goal;
         boolean rings = layout == PanelStyle.RINGS;
@@ -370,7 +370,13 @@ final class SidebarCanvas
             pin.setVisible(true);
             inspect.setVisible(true);
             wiki.setVisible(true);
-            height += 39;
+            height += 36;
+            reroll.setEnabled(card.replaceable);
+            reroll.setToolTipText(card.replaceable ? "Replace this task and reset your streak."
+                : "No different eligible task is available.");
+            reroll.setBounds(8, height, width - 16, 30);
+            reroll.setVisible(true);
+            height += 38;
         }
         panel(index, top, pinned);
         height += style == DisplayStyle.DIARY ? 11 : 7;
@@ -476,13 +482,17 @@ final class SidebarCanvas
 
     void compose(TrackerView v, String status, String pinned, String expanded,
         Map<String, List<Integer>> observed, JButton roll, JButton[] cards, JButton inspect, JButton pin, JButton wiki,
-        JButton mode, JButton[] choices, boolean choosing, JButton hiscores)
+        JButton mode, JButton[] choices, boolean choosing, JButton hiscores,
+        JButton reroll, JButton paused, JButton blocked)
     {
         try
         {
             mode.setVisible(v != null && v.logSynced);
             for (JButton option : choices) option.setVisible(choosing);
             hiscores.setVisible(false);
+            reroll.setVisible(false);
+            paused.setVisible(false);
+            blocked.setVisible(false);
             roll.setVisible(!choosing && v != null && v.canRoll);
             inspect.setVisible(false);
             pin.setVisible(false);
@@ -551,14 +561,25 @@ final class SidebarCanvas
             {
                 TrackerView.Card c = v.active.get(i);
                 task(v, v.ranks[v.rollTier], c, i == 0, c.goal.id.equals(pinned), c.goal.id.equals(expanded),
-                    observed.getOrDefault(c.goal.id, List.of()), cards[i], inspect, pin, wiki);
+                    observed.getOrDefault(c.goal.id, List.of()), cards[i], inspect, pin, wiki, reroll);
             }
             if (v.canRoll)
             {
                 roll.setBounds(0, height + 3, width, dark ? 36 : 40);
                 height += dark ? 46 : 50;
             }
-            if (v.parked > 0) message("Paused tasks return when you have access and space.");
+            if (!v.canRoll && v.active.size() < Board.SIZE && !v.blocked.isEmpty())
+            {
+                blocked.setText("0 rollable · " + v.blocked.size() + " blocked");
+                blocked.setToolTipText("See why these tasks are blocked.");
+                boardButton(blocked);
+            }
+            if (v.parked > 0)
+            {
+                paused.setText("Paused tasks · " + v.parked);
+                paused.setToolTipText("Show saved progress and how to resume.");
+                boardButton(paused);
+            }
             if (v.mode == 0 && !v.complete && !v.canRoll && v.active.isEmpty() && !v.guidance.isBlank()) message(v.guidance);
             if (v.capes && v.rollTier == 7 && v.wins < 0) message("Open the LMS scoreboard at Ferox to sync wins.");
             boardButton(hiscores);

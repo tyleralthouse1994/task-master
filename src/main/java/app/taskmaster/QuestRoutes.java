@@ -22,6 +22,7 @@ import static net.runelite.api.Skill.*;
 final class QuestRoutes
 {
     private static final List<Route> ROUTES = new ArrayList<>();
+    private static final Map<String, Route> BY_KEY = new java.util.HashMap<>();
     private static final Quest[] QUESTS = Quest.values();
     private static final Set<Quest> MINIS = EnumSet.noneOf(Quest.class);
     private static final Set<Quest> CHAPTERS = EnumSet.noneOf(Quest.class);
@@ -222,6 +223,12 @@ final class QuestRoutes
         }
         while (changed);
         return result;
+    }
+
+    static String prerequisite(Snapshot s, String key)
+    {
+        Route route = BY_KEY.get(key);
+        return route == null ? "" : route.blocker(s);
     }
 
     static String nextHint(Snapshot s)
@@ -798,5 +805,6 @@ final class QuestRoutes
             if (quest.name().startsWith("RECIPE_FOR_DISASTER__")) CHAPTERS.add(quest);
             if (!known.contains(quest)) member(quest, 6, 3);
         }
+        for (Route r : ROUTES) BY_KEY.put("quest:" + r.quest.name(), r);
     }
 }

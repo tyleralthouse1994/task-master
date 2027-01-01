@@ -70,6 +70,12 @@ final class HiscoresEnrollment
             : code != null && CODE.matcher(code).matches());
     }
 
+    Request poll(String display, boolean enabled, long now, TrackerView view)
+    {
+        PublicScore score = view != null && view.name.equals(display) ? view.publicScore : PublicScore.UNKNOWN;
+        return poll(display, enabled, now, score.tier, score.percent);
+    }
+
     Request poll(String display, boolean enabled, long now)
     {
         return poll(display, enabled, now, 0, -1);

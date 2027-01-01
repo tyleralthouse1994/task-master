@@ -63,5 +63,19 @@ final class Progress
         checks.add(check);
         if (check.met()) met++;
     }
+    // Show new targets, plus inherited shortfalls for promotion. A previously
+    // satisfied shared drop can be allocated to a different page at this tier.
+    List<Check> targets(Progress previous, boolean includeShortfalls)
+    {
+        Map<String, Integer> prior = new HashMap<>();
+        if (previous != null)
+            for (Check c : previous.checks) prior.put(c.category + "/" + c.title, c.need);
+        List<Check> result = new ArrayList<>();
+        for (Check c : checks)
+            if (includeShortfalls && !c.met() || c.need > prior.getOrDefault(c.category + "/" + c.title, 0))
+                result.add(c);
+        return result;
+    }
+
     boolean finished() { return met == checks.size(); }
 }

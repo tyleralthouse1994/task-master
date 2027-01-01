@@ -27,7 +27,7 @@ public interface TrackerConfig extends Config
     String PUBLISH_WARNING = "This feature submits your IP address and various account data to a 3rd-party server not controlled or verified by Runelite developers.";
 
     @ConfigItem(keyName = PUBLISH, name = "Publish all characters", position = 0, section = HISCORES,
-        description = "Automatically publish every character played on this RuneLite profile. Shares the active display name, earned tier, percentage and a private removal code with Task Master. The public board shows progress and official Jagex scores. Turning off stops new requests. Right-click Community hiscores to manage entries.",
+        description = "Automatically publish every character played on this RuneLite profile. Shares the active display name, earned tier, percentage and a private removal code with Task Master. Public progress includes Wilderness requirements and ignores sandbox selection. Turning off stops new requests. Right-click Community hiscores to manage entries.",
         warning = PUBLISH_WARNING)
     default boolean publishCharacters() { return false; }
 
@@ -99,6 +99,10 @@ public interface TrackerConfig extends Config
     @ConfigItem(keyName = "tierAlerts", name = "Tier advanced", position = 1, section = NOTICES,
         description = "Send a RuneLite notification when you advance or finish Grandmaster.")
     default boolean tierAlerts() { return true; }
+
+    @ConfigItem(keyName = "celebrate", name = "Promotion animation", position = 3, section = NOTICES,
+        description = "Show a short animated banner in the progress overlay when you advance or complete Grandmaster.")
+    default boolean celebrate() { return false; }
 
     @ConfigItem(keyName = "sounds", name = "Sound effects", position = 2, section = NOTICES,
         description = "Play a short game sound for task completion or tier advancement.")

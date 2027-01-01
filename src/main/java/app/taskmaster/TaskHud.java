@@ -45,6 +45,30 @@ final class TaskHud
         SidebarCanvas.label(g,label,x,y,color,g.getFont());
     }
 
+    // Replace the task row briefly, including after the last active task
+    // completes. No background timer, extra window or input interception.
+    static Dimension promotion(Graphics2D original, int tier, boolean complete, long ms, boolean larger, int opacity)
+    {
+        if (ms < 0 || ms >= 3600) return null;
+        int width = larger ? MAX_WIDTH : 239, height = larger ? 62 : 56;
+        Graphics2D g = (Graphics2D)original.create();
+        float alpha = Math.min(1f, Math.min(ms / 250f, (3600 - ms) / 550f));
+        g.setComposite(AlphaComposite.SrcOver.derive(alpha));
+        g.setColor(new Color(25, 25, 25, Math.round(255 * Math.max(10, Math.min(100, opacity)) / 100f)));
+        g.fillRoundRect(0, 0, width, height, 8, 8);
+        TrackerArt.smooth(g);
+        int rise = Math.round(9 * (1 - Math.min(1f, ms / 350f)));
+        SidebarCanvas.fitImage(g, ThemeArt.tier(tier), 27, height / 2 + rise, 34);
+        SidebarCanvas.label(g, complete ? "All tiers complete" : "Tier advanced", 53, height / 2 - 10,
+            TrackerArt.GOLD, ThemeArt.font(larger ? 18 : 16, true, larger));
+        SidebarCanvas.label(g, Snapshot.TIERS[tier], 53, height / 2 + 10,
+            Color.WHITE, ThemeArt.font(larger ? 20 : 18, true, larger));
+        g.setColor(TrackerArt.GOLD);
+        g.fillRect(3, height - 3, Math.round((width - 6) * Math.min(1f, ms / 600f)), 2);
+        g.dispose();
+        return new Dimension(width,height);
+    }
+
     static Dimension paint(Graphics2D original,TrackerView view,DisplayStyle style,OverlayMode mode,
                            String pinned,boolean larger,int opacity)
     {

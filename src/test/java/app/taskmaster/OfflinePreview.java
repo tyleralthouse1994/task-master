@@ -81,6 +81,7 @@ public final class OfflinePreview extends JPanel
         status.setFont(font(12,false));status.setForeground(MINT);
         foot.add(status);
         add(foot,BorderLayout.SOUTH);
+        sidebar.onReroll((v, id) -> { board.requestReroll(id); tick("Reroll requested."); });
         sidebar.onMode((v, mode) -> { board.selectTier(mode); tick("Roll mode changed."); });
         sidebar.onRoll(v -> { board.request(); tick("Task rolled. Simulate an in-game event below."); });
         capes.setSelected(false);
@@ -128,7 +129,7 @@ public final class OfflinePreview extends JPanel
             player.logged.addAll(pool.subList(0,65));
             player.totals.put("collection",player.logged.size());
             player.totals.merge("ca:points",15,Integer::sum);
-            board.save.completed=47;
+            board.save.completed=board.save.rolls=board.save.streak=board.save.bestStreak=47;
             boolean auto=automatic.isSelected();
             automatic.setSelected(false);
             tick("Style demo");
@@ -288,7 +289,7 @@ public final class OfflinePreview extends JPanel
                 System.out.println("Offline panel passed. All seven tiers, roll, simulated credit, promotion and final capes.");
                 return;
             }
-            JFrame frame=new JFrame(TrackerPanel.DISPLAY_NAME+" 5.1.4  /  Offline test character");
+            JFrame frame=new JFrame(TrackerPanel.DISPLAY_NAME+" 5.3.0  /  Offline test character");
             frame.setIconImage(TrackerArt.emblem(32));
             frame.setDefaultCloseOperation(WindowConstants.EXIT_ON_CLOSE);
             frame.setContentPane(preview);
