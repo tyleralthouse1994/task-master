@@ -207,10 +207,9 @@ final class SidebarCanvas
 
     private void account(TrackerView v, Progress p, List<Progress.Check> checks)
     {
-        int met = 0;
-        for (Progress.Check check : checks) if (check.met()) met++;
+        int met = v.promotionMet;
         double fraction = (double) met / checks.size();
-        pair(v.name, 100 * met / checks.size() + "%", 3, 3, dark ? Color.WHITE : YELLOW, bold);
+        pair(v.name, v.promotionPercent + "%", 3, 3, dark ? Color.WHITE : YELLOW, bold);
         height += 5;
         tierStrip(v.tier);
         String count = ratio(met, checks.size());

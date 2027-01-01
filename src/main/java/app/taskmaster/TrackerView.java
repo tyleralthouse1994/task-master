@@ -31,6 +31,7 @@ final class TrackerView
     final Map<String, List<Goal>> groups = new LinkedHashMap<>();
     final Map<String, Integer> stats;
     final int tier;
+    final int promotionMet, promotionPercent;
     final int mode;
     final int rollTier;
     final int total;
@@ -83,6 +84,13 @@ final class TrackerView
         risk = s.risk;
         logSynced = s.logged != null;
         tier = s.tier;
+        // The sidebar and external board share this one snapshot of earned
+        // progress. The sandbox selection and display filters have no effect.
+        List<Progress.Check> earned = logSynced ? promotionChecks() : List.of();
+        int met = 0;
+        for (Progress.Check check : earned) if (check.met()) met++;
+        promotionMet = met;
+        promotionPercent = earned.isEmpty() ? -1 : 100 * met / earned.size();
         mode = board.save.mode;
         rollTier = board.rollTier(s);
         total = s.total;

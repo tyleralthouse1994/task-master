@@ -180,7 +180,7 @@ final class TrackerPanel extends JPanel
     void onRoll(Consumer<TrackerView> handler) { this.handler = handler; }
     void onPin(Consumer<String> handler) { this.pinHandler = handler; }
 
-    void hiscores(String player, String message, String name, String code, Runnable hide, Runnable resume)
+    void hiscores(String player, String message, String name, String code, Runnable hide, Runnable resume, Consumer<String> link)
     {
         menuPlayer = player;
         JPopupMenu old = hiscores.getComponentPopupMenu();
@@ -198,7 +198,8 @@ final class TrackerPanel extends JPanel
         if (name != null && code != null || hide != null || resume != null) menu.addSeparator();
         if (name != null && code != null) option(menu, "View removal code", this::showRemovalCode);
         if (hide != null) option(menu, "Remove and keep private", hide);
-        if (resume != null) option(menu, "Listed elsewhere".equals(message) ? "Retry enrollment" : "Resume publishing", resume);
+        if (link != null) option(menu, "Link existing entry", () -> linkExisting(menu, name, link));
+        if (resume != null) option(menu, link != null ? "Retry enrollment" : "Resume publishing", resume);
         hiscores.setComponentPopupMenu(menu);
     }
 
@@ -209,6 +210,26 @@ final class TrackerPanel extends JPanel
         {
             if (menu == hiscores.getComponentPopupMenu()) action.run();
         });
+    }
+
+    private void linkExisting(JPopupMenu menu, String name, Consumer<String> link)
+    {
+        javax.swing.JPasswordField field = new javax.swing.JPasswordField(36);
+        int choice = JOptionPane.showConfirmDialog(this, new Object[]{
+            "Link " + name + " to its existing entry.",
+            "On the website, open My characters and select Copy code.",
+            "Paste the private removal code here to sync earned progress.", field
+        }, "Task Master · Link existing entry", JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
+        if (choice != JOptionPane.OK_OPTION || menu != hiscores.getComponentPopupMenu()) return;
+        String value = new String(field.getPassword()).trim();
+        field.setText("");
+        if (!value.matches("(?i)[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}"))
+        {
+            JOptionPane.showMessageDialog(this, "Paste the complete removal code for " + name + ".",
+                "Task Master", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        link.accept(value);
     }
 
     private void showRemovalCode()
@@ -288,7 +309,7 @@ final class TrackerPanel extends JPanel
 
     void close()
     {
-        hiscores(null, "Publishing is off", null, null, null, null);
+        hiscores(null, "Publishing is off", null, null, null, null, null);
         if (window != null)
         {
             window.dispose();
@@ -329,7 +350,7 @@ final class TrackerPanel extends JPanel
     {
         boolean reset = next == null || view == null || !next.name.equals(view.name);
         if (reset && next != null && !next.name.equals(menuPlayer))
-            hiscores(null, "Publishing is off", null, null, null, null);
+            hiscores(null, "Publishing is off", null, null, null, null, null);
         if (reset || next.mode != view.mode || !next.logSynced)
         {
             expanded = null;

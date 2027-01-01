@@ -91,7 +91,7 @@ public final class StyleTest
             if (meta!=null) check(keys.add(meta.keyName()),"unique config key");
         }
         check(keys.size()==19,"all controls");
-        check(keys.contains("publishCharacters") && !config.publishCharacters(), "publishing starts disabled");
+        check(keys.contains("publishProgress") && !config.publishCharacters(), "publishing starts disabled");
         check(keys.contains("showCharacter") && config.showCharacter(), "display character requirements by default");
         check(keys.contains("hideCompleted") && !config.hideCompleted(), "include completed by default");
         check(ThemeArt.font(18, false, true).getSize() == 15, "large face measured in device-independent pixels");

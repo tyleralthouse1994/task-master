@@ -23,9 +23,12 @@ public interface TrackerConfig extends Config
     @ConfigSection(name = "Community hiscores", description = "List characters on Task Master’s public board.", position = 4)
     String HISCORES = "communityHiscores";
 
-    @ConfigItem(keyName = "publishCharacters", name = "Publish all characters", position = 0, section = HISCORES,
-        description = "Automatically publish every character played on this RuneLite profile. Sends the active display name and a random removal code to Task Master. The board shows names and public Jagex scores. Turning off stops new requests. Right-click Community hiscores to manage entries.",
-        warning = "This feature submits your IP address and various account data to a 3rd-party server not controlled or verified by Runelite developers.")
+    String PUBLISH = "publishProgress";
+    String PUBLISH_WARNING = "This feature submits your IP address and various account data to a 3rd-party server not controlled or verified by Runelite developers.";
+
+    @ConfigItem(keyName = PUBLISH, name = "Publish all characters", position = 0, section = HISCORES,
+        description = "Automatically publish every character played on this RuneLite profile. Shares the active display name, earned tier, percentage and a private removal code with Task Master. The public board shows progress and official Jagex scores. Turning off stops new requests. Right-click Community hiscores to manage entries.",
+        warning = PUBLISH_WARNING)
     default boolean publishCharacters() { return false; }
 
     @ConfigItem(keyName = "sidebarStyle", name = "Sidebar style", position = 0, section = APPEARANCE,

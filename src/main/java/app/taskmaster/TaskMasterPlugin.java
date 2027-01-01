@@ -59,6 +59,8 @@ public class TaskMasterPlugin extends Plugin
     @Inject private ConfigManager profiles;
     @Inject private TrackerConfig config;
     @Inject private okhttp3.OkHttpClient http;
+    private static final String PROMPT_ANSWERED = "progressPromptAnswered";
+    private final HiscoresPrompt prompt = new HiscoresPrompt();
     private HiscoresClient hiscores;
     private HiscoresEnrollment enrollment;
     private String publishingStatus, publishingName;
@@ -97,7 +99,14 @@ public class TaskMasterPlugin extends Plugin
             if (p != null) p.repaintArt();
         });
         ThemeArt.use(art);
-        PluginPanel sidebar = new PluginPanel(false) {};
+        TrackerPanel owner = panel;
+        PluginPanel sidebar = new PluginPanel(false)
+        {
+            @Override public void onActivate()
+            {
+                SwingUtilities.invokeLater(() -> offerHiscores(owner));
+            }
+        };
         sidebar.setLayout(new java.awt.BorderLayout());
         sidebar.add(panel, java.awt.BorderLayout.CENTER);
         button = NavigationButton.builder().tooltip(TrackerPanel.DISPLAY_NAME)
@@ -107,13 +116,43 @@ public class TaskMasterPlugin extends Plugin
         clear("Log in to see your tasks.");
     }
 
+    // Offer once on deliberate sidebar activation, never at game login or on
+    // a world hop. The decision is scoped to the current RuneLite profile.
+    private void offerHiscores(TrackerPanel owner)
+    {
+        if (panel != owner || !owner.isShowing() || profiles.getProfile() == null) return;
+        if (config.publishCharacters())
+        {
+            rememberAnswer();
+            return;
+        }
+        if (Boolean.parseBoolean(profiles.getConfiguration(TrackerConfig.GROUP, PROMPT_ANSWERED))) return;
+        long id = profiles.getProfile().getId();
+        prompt.show(owner, joined ->
+        {
+            if (panel != owner || profiles.getProfile() == null || profiles.getProfile().getId() != id) return;
+            rememberAnswer();
+            if (joined) profiles.setConfiguration(TrackerConfig.GROUP, TrackerConfig.PUBLISH, true);
+        });
+    }
+
+    private void rememberAnswer()
+    {
+        if (!Boolean.parseBoolean(profiles.getConfiguration(TrackerConfig.GROUP, PROMPT_ANSWERED)))
+            profiles.setConfiguration(TrackerConfig.GROUP, PROMPT_ANSWERED, true);
+    }
+
     @Override
     protected synchronized void shutDown()
     {
         TrackerPanel old = panel;
         panel = null;
         hiscores = null;
-        if (old != null) SwingUtilities.invokeLater(old::close);
+        if (old != null) SwingUtilities.invokeLater(() ->
+        {
+            prompt.dismiss();
+            old.close();
+        });
         overlays.remove(overlay);
         overlay.reset();
         ThemeArt.use(null);
@@ -207,13 +246,14 @@ public class TaskMasterPlugin extends Plugin
     }
 
     // Menu actions are queued from Swing. Reject a stale click after any profile change.
-    private synchronized void setPrivate(HiscoresEnrollment source, String player, boolean hide)
+    private synchronized void manageEntry(HiscoresEnrollment source, String player, boolean hide, String linkCode)
     {
         if (panel == null || enrollment != source || !config.publishCharacters()
             || client.getGameState() != GameState.LOGGED_IN || client.getLocalPlayer() == null
             || !Objects.equals(player, client.getLocalPlayer().getName())
             || !profile.equals(profiles.getRSProfileKey())) return;
-        source.hide(hide);
+        if (linkCode == null) source.hide(hide);
+        else source.link(linkCode);
         syncHiscores(player);
     }
 
@@ -221,10 +261,14 @@ public class TaskMasterPlugin extends Plugin
     {
         HiscoresEnrollment entry = enrollment;
         boolean enabled = config.publishCharacters();
-        HiscoresEnrollment.Request request = entry.poll(player, enabled, System.currentTimeMillis());
+        TrackerView view = latest;
+        boolean synced = view != null && player.equals(view.name) && view.logSynced && view.promotionPercent >= 0;
+        HiscoresEnrollment.Request request = entry.poll(player, enabled, System.currentTimeMillis(),
+            synced ? view.tier : 0, synced ? view.promotionPercent : -1);
         String saved = entry.saveIfChanged(gson);
         if (saved != null) profiles.setRSProfileConfiguration(TrackerConfig.GROUP, HiscoresEnrollment.KEY, saved);
-        if (request != null && !hiscores.send(request.action, request.name, request.code, result -> request.response = result))
+        if (request != null && !hiscores.send(request.action, request.name, request.code,
+            request.tier, request.percent, result -> request.response = result))
             request.response = 0;
 
         String label = entry.status(enabled);
@@ -235,13 +279,15 @@ public class TaskMasterPlugin extends Plugin
         String code = entry.code();
         TrackerPanel target = panel;
         Runnable hide = enabled && entry.canHide()
-            ? () -> clientThread.invokeLater(() -> setPrivate(entry, player, true)) : null;
+            ? () -> clientThread.invokeLater(() -> manageEntry(entry, player, true, null)) : null;
         Runnable resume = enabled && entry.canResume()
-            ? () -> clientThread.invokeLater(() -> setPrivate(entry, player, false)) : null;
+            ? () -> clientThread.invokeLater(() -> manageEntry(entry, player, false, null)) : null;
+        java.util.function.Consumer<String> link = enabled && entry.canLink()
+            ? value -> clientThread.invokeLater(() -> manageEntry(entry, player, false, value)) : null;
         SwingUtilities.invokeLater(() ->
         {
             if (panel == target && latest != null && player.equals(latest.name))
-                target.hiscores(player, label, name, code, hide, resume);
+                target.hiscores(player, label, name, code, hide, resume, link);
         });
     }
 
@@ -268,11 +314,31 @@ public class TaskMasterPlugin extends Plugin
     @Subscribe
     public synchronized void onConfigChanged(net.runelite.client.events.ConfigChanged event)
     {
+        if (TrackerConfig.GROUP.equals(event.getGroup()) && panel != null && TrackerConfig.PUBLISH.equals(event.getKey()))
+        {
+            SwingUtilities.invokeLater(() ->
+            {
+                if (panel == null) return;
+                if (config.publishCharacters()) rememberAnswer();
+                prompt.dismiss();
+            });
+        }
         if (TrackerConfig.GROUP.equals(event.getGroup()) && panel != null &&
             List.of("sidebarStyle", "style", "progressionStyle", "largerText").contains(event.getKey()))
         {
             display(latest, status);
         }
+    }
+
+    @Subscribe
+    public synchronized void onProfileChanged(net.runelite.client.events.ProfileChanged event)
+    {
+        clear("Syncing character…");
+        SwingUtilities.invokeLater(() ->
+        {
+            prompt.dismiss();
+            if (panel != null) offerHiscores(panel);
+        });
     }
 
     @Subscribe
