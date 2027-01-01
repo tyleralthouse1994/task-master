@@ -81,6 +81,7 @@ public final class OfflinePreview extends JPanel
         status.setFont(font(12,false));status.setForeground(MINT);
         foot.add(status);
         add(foot,BorderLayout.SOUTH);
+        sidebar.onMode((v, mode) -> { board.selectTier(mode); tick("Roll mode changed."); });
         sidebar.onRoll(v -> { board.request(); tick("Task rolled. Simulate an in-game event below."); });
         capes.setSelected(false);
         stage.setSelectedIndex(9);

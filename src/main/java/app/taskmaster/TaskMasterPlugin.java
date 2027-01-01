@@ -37,7 +37,7 @@ import net.runelite.client.ui.overlay.OverlayManager;
 @PluginDescriptor(
     name = TrackerPanel.DISPLAY_NAME,
     internalName = "task-master",
-    description = "Roll character-specific goals and track every tier from Beginner to Grandmaster.",
+    description = "Follow your progression or roll tasks from one sandbox tier, from Beginner to Grandmaster.",
     tags = {"goals", "progress", "skills", "quests", "tasks", "collection", "diaries"}
 )
 public class TaskMasterPlugin extends Plugin
@@ -83,6 +83,7 @@ public class TaskMasterPlugin extends Plugin
     {
         panel = new TrackerPanel();
         panel.onRoll(this::roll);
+        panel.onMode(this::selectTier);
         panel.onPin(this::pin);
         art = new ClientArt(itemManager, spriteManager, clientThread, () ->
         {
@@ -142,11 +143,16 @@ public class TaskMasterPlugin extends Plugin
         });
     }
 
+    private String pinKey()
+    {
+        return board.save.mode == 0 ? PIN : PIN + "Sandbox" + board.save.mode;
+    }
+
     private void setPin(String id)
     {
         pinned = id;
-        if (id == null) profiles.unsetRSProfileConfiguration(TrackerConfig.GROUP, PIN);
-        else profiles.setRSProfileConfiguration(TrackerConfig.GROUP, PIN, id);
+        if (id == null) profiles.unsetRSProfileConfiguration(TrackerConfig.GROUP, pinKey());
+        else profiles.setRSProfileConfiguration(TrackerConfig.GROUP, pinKey(), id);
     }
 
     @Subscribe
@@ -165,6 +171,12 @@ public class TaskMasterPlugin extends Plugin
     private synchronized void roll(TrackerView view)
     {
         if (view != null && view == latest && board != null && ready) board.request();
+    }
+
+    private synchronized void selectTier(TrackerView view, int mode)
+    {
+        if (view != null && view == latest && view.logSynced && board != null && ready)
+            board.selectTier(mode);
     }
 
     private void clear(String message)
@@ -297,7 +309,6 @@ public class TaskMasterPlugin extends Plugin
         {
             clear("Reading levels and quests…");
             profile = key;
-            pinned = profiles.getRSProfileConfiguration(TrackerConfig.GROUP, PIN);
             Board.Save save = Board.decode(gson, profiles.getRSProfileConfiguration(TrackerConfig.GROUP, SAVE));
             if (save == null)
             {
@@ -305,6 +316,7 @@ public class TaskMasterPlugin extends Plugin
                 return;
             }
             board = new Board(save, ThreadLocalRandom.current());
+            pinned = profiles.getRSProfileConfiguration(TrackerConfig.GROUP, pinKey());
             reader = new CharacterReader();
             logReader = new LogReader(profiles.getRSProfileConfiguration(TrackerConfig.GROUP, LOG));
         }
@@ -366,6 +378,8 @@ public class TaskMasterPlugin extends Plugin
         TrackerView previous = latest;
         if (refresh || changed)
         {
+            if (previous != null && previous.mode != board.save.mode)
+                pinned = profiles.getRSProfileConfiguration(TrackerConfig.GROUP, pinKey());
             if (pinned != null && board.save.active.stream().noneMatch(a -> a.goal.id.equals(pinned))
                 && board.save.parked.stream().noneMatch(a -> a.goal.id.equals(pinned))
                 && board.save.disabled.stream().noneMatch(a -> a.goal.id.equals(pinned)))

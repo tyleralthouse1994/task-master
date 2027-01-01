@@ -8,24 +8,56 @@ final class Catalog
 {
     static List<Goal> offers(Snapshot s, Random rng, boolean capes)
     {
+        return offers(s, rng, capes, false);
+    }
+
+    static List<Goal> sandbox(Snapshot s, Random rng, boolean capes, int tier)
+    {
+        if (tier < 1 || tier >= Snapshot.TIERS.length) return new ArrayList<>();
+        return offers(s.forRolls(tier), rng, capes, true);
+    }
+
+    private static List<Goal> offers(Snapshot s, Random rng, boolean capes, boolean exact)
+    {
         List<Goal> out = new ArrayList<>();
         if (QuestRoutes.onIsland(s))
         {
-            QuestRoutes.offer(s, out);
+            if (!exact || s.tier == 1) QuestRoutes.offer(s, out);
             return out;
         }
         if (s.logged == null) return out;
         if (!s.complete)
         {
-            QuestRoutes.offer(s, out);
+            QuestRoutes.offer(s, out, exact);
             skills(s, out);
             Milestones.offer(s, out);
-            LogGoals.offer(s, out);
+            LogGoals.offer(s, out, exact);
         }
         if (capes) CapeProgress.offer(s, out, rng);
+        if (exact) out.removeIf(g -> !inTier(s, g));
         out.removeIf(g -> (g.tier > s.tier && !g.key.startsWith("ca:task:")) || !g.valid() || Assignment.read(s, g.key) < 0
             || s.filter != null && s.filter.excludes(s, g.key));
         return out;
+    }
+
+    // Automatic rolls may bridge a points deficit with a different CA
+    // difficulty. A selected tier never does. Incremental goals also have
+    // to fall inside the selected band, not just carry its label.
+    private static boolean inTier(Snapshot s, Goal g)
+    {
+        if (g.tier != s.tier) return false;
+        int previous = s.tier - 1;
+        if (g.key.equals("combat")) return s.combat >= Snapshot.COMBAT[previous];
+        if (g.key.equals("qp")) return s.value("qp") >= QuestRoutes.qpTarget(previous);
+        if (g.key.equals("total")) return s.total >= Snapshot.LEVELS[previous];
+        if (g.key.startsWith("level:"))
+            return s.total >= Snapshot.LEVELS[previous]
+                && s.value(g.key) >= Snapshot.LEVELS[previous] / Snapshot.SKILLS.size();
+        // A lower-ranked character can have a zero raid counter without
+        // being able to enter the raid, even with the cape option enabled.
+        if (g.category.equals("Capes"))
+            return g.key.equals("kc:lms") ? s.total >= 750 : Encounters.unlocked(s, g.key.substring(3));
+        return true;
     }
 
     static List<Goal> offers(Snapshot s) { return offers(s, new Random(), true); }

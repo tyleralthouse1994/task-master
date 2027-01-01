@@ -45,6 +45,11 @@ final class LogGoals
 
     static void offer(Snapshot s, List<Goal> out)
     {
+        offer(s, out, false);
+    }
+
+    static void offer(Snapshot s, List<Goal> out, boolean exact)
+    {
         if (s.logged == null) return;
         Progress progress = s.ranks[s.tier];
         Page.Allocation a = progress == null ? new Page.Allocation(s.logged, s.tier, s.filter) : progress.allocation;
@@ -52,6 +57,14 @@ final class LogGoals
         {
             boolean optional = s.tier == 3 && p.category.equals("Pets") && count(s.logged, p.ids) == 0;
             if (!optional && !a.opportunities.contains(p)) continue;
+            if (exact && !optional)
+            {
+                // Only the increment belongs to this tier. For example,
+                // Barrows 21–25 is Master, but the first chest is Easy.
+                int previous = s.tier == 1 ? 0 : s.ranks[s.tier - 1].allocation.target(p);
+                int credit = a.credit.getOrDefault(p, 0);
+                if (credit < previous || credit >= a.target(p)) continue;
+            }
             for (Map.Entry<String, Set<Integer>> source : p.sources.entrySet())
             {
                 String src = source.getKey();

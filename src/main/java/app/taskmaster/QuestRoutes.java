@@ -264,6 +264,11 @@ final class QuestRoutes
 
     static void offer(Snapshot s, List<Goal> out)
     {
+        offer(s, out, false);
+    }
+
+    static void offer(Snapshot s, List<Goal> out, boolean exact)
+    {
         if (onIsland(s))
         {
             out.add(new Goal("quest:LEARNING_THE_ROPES", "Quests", 1, LEARNING_THE_ROPES.getName(),
@@ -277,6 +282,9 @@ final class QuestRoutes
         int choices = 0;
         for (Route r : ROUTES)
         {
+            // Auto can pull a prerequisite forward. Sandbox uses the
+            // permanent catalogue tier, including the final RFD chapter.
+            if (exact && (r.tier != s.tier || r.quest == RECIPE_FOR_DISASTER)) continue;
             if (s.filter != null && s.filter.blocked.contains(r.quest)) continue;
             boolean needed = required.containsKey(r.quest);
             if (s.value("quest:" + r.quest.name()) != 0 ||

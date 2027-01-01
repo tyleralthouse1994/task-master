@@ -37,6 +37,28 @@ final class Snapshot
     int level(Skill skill) { return Math.max(1, value("level:" + skill.name())); }
     boolean done(Quest quest) { return value("quest:" + quest.name()) == 1; }
 
+    // Reuse the real allocations for all seven tiers. Do not temporarily
+    // overwrite the live rank, even if a provider fails while building a pool.
+    Snapshot forRolls(int selected)
+    {
+        Snapshot view = new Snapshot();
+        view.totals.putAll(totals);
+        view.combatDetails.putAll(combatDetails);
+        view.logged = logged == null ? null : Collections.unmodifiableSet(logged);
+        view.total = total;
+        view.combat = combat;
+        view.members = members;
+        view.risk = risk;
+        view.filter = filter;
+        view.complete = complete;
+        view.synced = synced;
+        System.arraycopy(ranks, 0, view.ranks, 0, ranks.length);
+        if (ranks[selected] == null || selected > 1 && ranks[selected - 1] == null
+            || (filter == null) != risk) view.rank();
+        view.tier = selected;
+        return view;
+    }
+
     void rank()
     {
         // No speculative demotion/roll while a character's log is unavailable.

@@ -31,6 +31,8 @@ final class TrackerView
     final Map<String, List<Goal>> groups = new LinkedHashMap<>();
     final Map<String, Integer> stats;
     final int tier;
+    final int mode;
+    final int rollTier;
     final int total;
     final int combat;
     final int rollsCompleted;
@@ -81,6 +83,8 @@ final class TrackerView
         risk = s.risk;
         logSynced = s.logged != null;
         tier = s.tier;
+        mode = board.save.mode;
+        rollTier = board.rollTier(s);
         total = s.total;
         combat = s.combat;
         members = s.members;

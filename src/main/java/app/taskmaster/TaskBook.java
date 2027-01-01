@@ -261,7 +261,7 @@ final class TaskBook extends JPanel
             Catalog.num(view.rollsCompleted) + " rolls finished   ·   Last " + view.history.size() + " shown",GOLD,null);
         for (Board.Finish f : next.history)
         {
-            record(f.title, DATE.format(Instant.ofEpochMilli(f.time))+"    ·    "+f.category+"    ·    "
+            record(f.title, (f.sandbox == 0 ? "" : "Sandbox · " + TIERS[f.sandbox] + "   ·   ") + DATE.format(Instant.ofEpochMilli(f.time))+"    ·    "+f.category+"    ·    "
                 +Catalog.num(f.amount)+" "+f.unit,accent(f.category),f);
         }
         if (next.history.isEmpty()) record("No rolls recorded yet", "Existing progress already counts in Tasks.",MINT,null);
@@ -281,7 +281,9 @@ final class TaskBook extends JPanel
         name.setToolTipText(title);
         JPanel lines = transparent(new GridLayout(2,1));
         lines.add(name);
-        lines.add(label(note,color,larger ? 14 : 12));
+        JLabel summary = label(note,color,larger ? 14 : 12);
+        summary.setToolTipText(note);
+        lines.add(summary);
         row.add(lines);
         if (finish != null) row.add(wiki(title, () -> Wiki.history(finish)),BorderLayout.EAST);
         history.add(row);
@@ -365,7 +367,7 @@ final class TaskBook extends JPanel
         if (!list.isEmpty()) goals.setSelectedIndex(index);
         changing = false;
         if (reset && !list.isEmpty()) goals.ensureIndexIsVisible(0);
-        String scope = pool ? " eligible" : view.hideCompleted ? " unfinished" : " tasks";
+        String scope = pool ? (view.mode == 0 ? " eligible" : " " + TIERS[view.mode] + " rolls") : view.hideCompleted ? " unfinished" : " tasks";
         matches.setText(Catalog.num(results())+" of "+Catalog.num(all.size())+scope
             +"   ·   Completed "+view.tasks.fraction()+"   ·   Wilderness "+(view.risk ? "on" : "off")
             +"   ·   "+(view.members ? "Members" : "Free world"));

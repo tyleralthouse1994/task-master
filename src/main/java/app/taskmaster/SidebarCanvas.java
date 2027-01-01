@@ -254,7 +254,7 @@ final class SidebarCanvas
 
     private void logDetail(TrackerView v, Page page, Goal goal, List<Integer> earned)
     {
-        Set<Integer> pool = v.ranks[v.tier].allocation.pool(goal.key);
+        Set<Integer> pool = v.ranks[v.rollTier].allocation.pool(goal.key);
         if (pool == null || !v.logSynced) return;
         int count = LogGoals.count(v.logged, pool);
         if (page.category.equals("Clues") || page.category.equals("Pets") || page.category.equals("Jars")
@@ -277,7 +277,7 @@ final class SidebarCanvas
             return;
         }
         List<Integer> ids = new ArrayList<>();
-        for (int id : pool) if (!v.logged.contains(id) && (v.tier != 7 || page.finalIds.contains(id))) ids.add(id);
+        for (int id : pool) if (!v.logged.contains(id) && (v.rollTier != 7 || v.ranks[v.rollTier].allocation.ids(page).contains(id))) ids.add(id);
         if (ids.isEmpty()) return;
         String caption = ids.size() == 1 ? "Missing reward"
             : ids.size() <= 3 ? "Any of these" : "Missing items";
@@ -338,7 +338,7 @@ final class SidebarCanvas
         if (page != null && style == DisplayStyle.DIARY && p.allocation.target(page) > 0)
         {
             height += 7;
-            pair(TIERS[v.tier] + " target", ratio(p.allocation.credit.getOrDefault(page, 0), p.allocation.target(page)),
+            pair(TIERS[v.rollTier] + " target", ratio(p.allocation.credit.getOrDefault(page, 0), p.allocation.target(page)),
                 10, 10, TAN, normal);
         }
         else if (page != null && style == DisplayStyle.COLLECTION_LOG)
@@ -469,15 +469,20 @@ final class SidebarCanvas
     }
 
     void compose(TrackerView v, String status, String pinned, String expanded,
-        Map<String, List<Integer>> observed, JButton roll, JButton[] cards, JButton inspect, JButton pin, JButton wiki)
+        Map<String, List<Integer>> observed, JButton roll, JButton[] cards, JButton inspect, JButton pin, JButton wiki,
+        JButton mode, JButton[] choices, boolean choosing, JButton hiscores)
     {
         try
         {
+            mode.setVisible(v != null && v.logSynced);
+            for (JButton option : choices) option.setVisible(choosing);
+            hiscores.setVisible(false);
+            roll.setVisible(!choosing && v != null && v.canRoll);
             inspect.setVisible(false);
             pin.setVisible(false);
             wiki.setVisible(false);
             for (int i = 0; i < cards.length; i++)
-                if (v == null || i >= v.active.size()) cards[i].setVisible(false);
+                if (choosing || v == null || i >= v.active.size()) cards[i].setVisible(false);
             height = 6;
             if (v == null)
             {
@@ -489,6 +494,26 @@ final class SidebarCanvas
             if (v.logSynced)
             {
                 account(v, p, checks);
+                mode.setBounds(0, height, width, 32);
+                height += 40;
+                if (choosing)
+                {
+                    note("Follow your rank", 3, 3, ORANGE, bold);
+                    for (int i = 0; i < choices.length; ++i)
+                    {
+                        if (i == 1)
+                        {
+                            height += 6;
+                            note("Sandbox tier", 3, 3, ORANGE, bold);
+                        }
+                        choices[i].setEnabled(i != v.mode);
+                        choices[i].setBounds(0, height + 3, width, 31);
+                        height += 35;
+                    }
+                    height += 7;
+                    message("Only this tier rolls. Other tasks pause. Your earned rank stays separate.");
+                    return;
+                }
             }
             else if (v.active.isEmpty() && !v.canRoll)
             {
@@ -507,15 +532,18 @@ final class SidebarCanvas
                 pair("Active tasks", ratio(v.active.size(), Board.SIZE), 2, 2, ORANGE, bold);
                 height += 9;
             }
-            if (v.active.isEmpty() && !v.complete)
+            if (v.active.isEmpty() && (!v.complete || v.mode != 0))
             {
-                message(v.canRoll ? "Roll up to three tasks. Your progress updates as you play."
+                if (v.mode != 0)
+                    message(v.canRoll ? "Only " + TIERS[v.mode] + " tasks will roll. Other boards are paused."
+                        : "No eligible " + TIERS[v.mode] + " tasks. Check access and unfinished goals, or choose another mode.");
+                else message(v.canRoll ? "Roll up to three tasks. Your progress updates as you play."
                     : "Check the tier requirements for remaining unlocks. World, quest and Wilderness settings can affect available tasks.");
             }
             for (int i = 0; i < v.active.size(); i++)
             {
                 TrackerView.Card c = v.active.get(i);
-                task(v, p, c, i == 0, c.goal.id.equals(pinned), c.goal.id.equals(expanded),
+                task(v, v.ranks[v.rollTier], c, i == 0, c.goal.id.equals(pinned), c.goal.id.equals(expanded),
                     observed.getOrDefault(c.goal.id, List.of()), cards[i], inspect, pin, wiki);
             }
             if (v.canRoll)
@@ -524,8 +552,14 @@ final class SidebarCanvas
                 height += dark ? 46 : 50;
             }
             if (v.parked > 0) message("Paused tasks return when you have access and space.");
-            if (!v.complete && !v.canRoll && v.active.isEmpty() && !v.guidance.isBlank()) message(v.guidance);
-            if (v.capes && v.tier == 7 && v.wins < 0) message("Open the LMS scoreboard at Ferox to sync wins.");
+            if (v.mode == 0 && !v.complete && !v.canRoll && v.active.isEmpty() && !v.guidance.isBlank()) message(v.guidance);
+            if (v.capes && v.rollTier == 7 && v.wins < 0) message("Open the LMS scoreboard at Ferox to sync wins.");
+            if (v.logSynced)
+            {
+                hiscores.setVisible(true);
+                hiscores.setBounds(0, height + 3, width, 31);
+                height += 40;
+            }
             height += 7;
             if (!v.active.isEmpty())
             {

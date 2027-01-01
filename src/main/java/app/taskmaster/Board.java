@@ -27,6 +27,7 @@ final class Board
         final String unit;
         final int amount;
         final long time;
+        int sandbox;
 
         Finish(Goal goal, long time)
         {
@@ -39,18 +40,54 @@ final class Board
         }
     }
 
-    static final class Save
+    // Mode 0 follows the earned rank. Each fixed tier has its own set of
+    // assignments, including those suspended on F2P worlds or by PvP settings.
+    static class Slots
+    {
+        List<Assignment> active = new ArrayList<>();
+        List<Assignment> parked = new ArrayList<>();
+        List<Assignment> disabled = new ArrayList<>();
+
+        void copyFrom(Slots from)
+        {
+            active = from.active;
+            parked = from.parked;
+            disabled = from.disabled;
+        }
+
+        boolean validSlots(int mode, boolean legacy)
+        {
+            if (active == null || active.size() > SIZE || parked == null || parked.size() > SIZE
+                || disabled == null || disabled.size() > 2 * SIZE) return false;
+            // A single event must never award two copies of a restored assignment.
+            Set<String> keys = new HashSet<>();
+            Set<String> ids = new HashSet<>();
+            for (List<Assignment> assignments : List.of(active, parked, disabled))
+            {
+                for (Assignment a : assignments)
+                {
+                    if (a == null || !a.valid() || mode != 0 && a.goal.tier != mode) return false;
+                    if (legacy) continue;
+                    if (!keys.add(a.goal.key) || !ids.add(a.goal.id)
+                        || a.start < 0 || a.previous < a.start || a.progress != a.previous - a.start)
+                    {
+                        return false;
+                    }
+                }
+            }
+            return true;
+        }
+    }
+
+    static final class Save extends Slots
     {
         int version = 2;
+        int mode;
+        Map<Integer,Slots> paused = new HashMap<>();
         boolean mediumPetRolled;
         int lms = -1;
         Map<String,Integer> clears = new HashMap<>();
         int completed;
-        List<Assignment> active = new ArrayList<>();
-        List<Assignment> parked = new ArrayList<>();
-        // Separate from members' objectives parked on a free world. Old v2
-        // profiles deserialize without this field and start with an empty list.
-        List<Assignment> disabled = new ArrayList<>();
         Map<String, List<String>> pending = new HashMap<>();
         List<Finish> history = new ArrayList<>();
         Map<String, Integer> counts = new LinkedHashMap<>();
@@ -59,37 +96,25 @@ final class Board
         {
             return lms >= -1 && clears != null && clears.size() <= 7 && clears.entrySet().stream()
                 .allMatch(e -> !CapeProgress.series(e.getKey()).isEmpty() && e.getValue() != null && e.getValue() >= 0)
-                && (version == 1 || version == 2) && completed >= 0 && active != null && active.size() <= SIZE
-                && active.stream().allMatch(a -> a != null && a.valid())
-                && parked != null && parked.size() <= SIZE && parked.stream().allMatch(a -> a != null && a.valid())
-                && disabled != null && disabled.size() <= 2 * SIZE
-                && disabled.stream().allMatch(a -> a != null && a.valid())
+                && version >= 1 && version <= 3 && completed >= 0
+                && mode >= 0 && mode < Snapshot.TIERS.length && paused != null
+                && (version == 3 || mode == 0 && paused.isEmpty())
+                && validSlots(mode, version == 1)
+                && paused.size() <= 7 && paused.entrySet().stream().allMatch(e -> e.getKey() != null
+                    && e.getKey() >= 0 && e.getKey() < Snapshot.TIERS.length && e.getKey() != mode
+                    && e.getValue() != null && e.getValue().validSlots(e.getKey(), false))
                 && pending != null && pending.size() <= SIZE
                 && pending.values().stream().allMatch(ids -> ids != null && ids.size() <= 16
                     && ids.stream().allMatch(id -> id != null && id.length() <= 100))
                 && history != null && history.size() <= KEEP && history.stream().allMatch(
-                    h -> h != null && h.id != null && h.title != null && h.unit != null && h.category != null)
+                    h -> h != null && h.sandbox >= 0 && h.sandbox < Snapshot.TIERS.length && h.id != null && h.title != null && h.unit != null && h.category != null)
                 && counts != null && counts.size() <= 32
                 && counts.values().stream().allMatch(n -> n != null && n >= 0)
-                && (version == 1 || validBoard());
+                && (version == 1 || validPending());
         }
 
-        private boolean validBoard()
+        private boolean validPending()
         {
-            // A single event must never award two copies of a restored assignment.
-            Set<String> keys = new HashSet<>();
-            Set<String> ids = new HashSet<>();
-            for (List<Assignment> assignments : List.of(active, parked, disabled))
-            {
-                for (Assignment a : assignments)
-                {
-                    if (!keys.add(a.goal.key) || !ids.add(a.goal.id)
-                        || a.start < 0 || a.previous < a.start || a.progress != a.previous - a.start)
-                    {
-                        return false;
-                    }
-                }
-            }
             // Only personal count messages for the current assignment may survive a hop.
             for (Map.Entry<String, List<String>> entry : pending.entrySet())
             {
@@ -157,10 +182,13 @@ final class Board
             JsonObject root = gson.fromJson(json, JsonObject.class);
             if (root == null || !root.has("version") || !root.get("version").isJsonPrimitive()
                 || !root.getAsJsonPrimitive("version").isNumber()) return null;
-            if (!List.of("1","2").contains(root.get("version").getAsString())) return null;
+            if (!List.of("1","2","3").contains(root.get("version").getAsString())) return null;
             Save data = gson.fromJson(json, Save.class);
-            if (data != null && data.version == 2 && (!root.has("completed") || !root.has("active")
+            if (data != null && data.version >= 2 && (!root.has("completed") || !root.has("active")
                 || !root.has("history") || !root.has("parked"))) return null;
+            if (data != null && data.version == 3 && (!root.has("mode") || !root.has("paused")
+                || !root.get("mode").isJsonPrimitive() || !root.getAsJsonPrimitive("mode").isNumber()
+                || !root.get("mode").getAsString().matches("[0-7]"))) return null;
             if (data != null && data.valid())
             {
                 return data;
@@ -210,7 +238,68 @@ final class Board
     boolean capes;
     boolean requested;
 
-    void request() { requested = true; }
+    private int pendingMode = -1;
+
+    void request() { if (pendingMode < 0) requested = true; }
+
+    void selectTier(int mode)
+    {
+        if (mode < 0 || mode >= Snapshot.TIERS.length) throw new IllegalArgumentException("Unknown tier");
+        pendingMode = mode == save.mode ? -1 : mode;
+        requested = false;
+        refreshCatalog();
+    }
+
+    int rollTier(Snapshot s) { return save.mode == 0 ? s.tier : save.mode; }
+
+    private void switchMode(Snapshot s)
+    {
+        Slots previous = new Slots();
+        previous.copyFrom(save);
+        save.paused.put(save.mode, previous);
+        save.mode = pendingMode;
+        pendingMode = -1;
+        save.version = 3;
+        Slots resume = save.paused.remove(save.mode);
+        save.copyFrom(resume == null ? new Slots() : resume);
+        // Honor progress already earned. Changes while a board was paused
+        // still count toward real rank, but cannot also complete a second roll.
+        for (List<Assignment> list : List.of(save.active, save.parked))
+        {
+            list.removeIf(a -> !resumeAssignment(a, s));
+        }
+        applySafety(s);
+        dirty = catalogDirty = true;
+    }
+
+    private boolean resumeAssignment(Assignment a, Snapshot s)
+    {
+        int now = a.reading(s);
+        if (now < 0) return true;
+        String key = a.goal.key;
+        if (key.equals("combat") || key.equals("total") || key.startsWith("level:"))
+        {
+            // These cards display a fixed destination. Retire an already
+            // reached one without a second completion. Keep partial totals
+            // anchored to the original level, not a moving target.
+            if (now >= a.start + a.goal.amount) return false;
+            if (now > a.previous) a.observe(s, List.of());
+            else if (now < a.previous) return false;
+            return true;
+        }
+        a.rebase(now);
+        int left = a.goal.amount - a.progress;
+        if (key.equals("qp") && now + left > QuestRoutes.qpTarget(rollTier(s))) return false;
+        if (a.goal.category.equals("Clues"))
+        {
+            Page page = Page.OWNER.get(key);
+            Page.Allocation allocation = s.ranks[rollTier(s)].allocation;
+            Set<Integer> ids = allocation.pool(key);
+            if (page == null || ids == null || ids.size() - now < left
+                || allocation.target(page) - allocation.credit.getOrDefault(page, 0) < left) return false;
+        }
+        return a.capeTarget <= 0 || CapeProgress.total(s, key) + left <= a.capeTarget;
+    }
 
     // A corrected baseline is not a new unlock. Keep unrelated assignments
     // and earned progress. The regular catalogue check retires exhausted goals.
@@ -236,6 +325,7 @@ final class Board
 
     private boolean available(Goal g)
     {
+        if (save.mode != 0 && g.tier != save.mode) return false;
         if (g.category.equals("Pets") && g.tier == 3 && save.mediumPetRolled) return false;
         return save.active.stream().noneMatch(a -> overlap(a.goal, g))
             && save.parked.stream().noneMatch(a -> overlap(a.goal, g))
@@ -359,7 +449,9 @@ final class Board
                 finished.add(a.goal);
                 save.completed++;
                 save.counts.merge(a.goal.category, 1, Integer::sum);
-                save.history.add(0, new Finish(a.goal, time));
+                Finish entry = new Finish(a.goal, time);
+                entry.sandbox = save.mode;
+                save.history.add(0, entry);
                 if (save.history.size() > KEEP) save.history.remove(KEEP);
                 catalogDirty = true;
             }
@@ -371,9 +463,14 @@ final class Board
         }
         dirty |= !save.pending.isEmpty();
         save.pending.clear();
+        // Settle receipts and observations against the previous assignments
+        // before switching. A queued manual roll never crosses this boundary.
+        if (pendingMode >= 0 && s.synced) switchMode(s);
+        int tier = rollTier(s);
         if (catalogDirty)
         {
-            pool = Catalog.offers(s, random, capes);
+            pool = save.mode == 0 ? Catalog.offers(s, random, capes)
+                : Catalog.sandbox(s, random, capes, tier);
             catalogDirty = false;
             for (Assignment a : new ArrayList<>(save.active))
             {
@@ -381,7 +478,7 @@ final class Board
                 // Keep the progress of an existing points assignment until it
                 // finishes. Replace untouched legacy rolls only once a real
                 // named task is available, even with automatic rolling off.
-                if (s.members && g.key.equals("ca:points") && CombatAchievements.needed(s))
+                if (save.mode == 0 && s.members && g.key.equals("ca:points") && CombatAchievements.needed(s))
                 {
                     if (a.progress > 0) continue;
                     List<Goal> replacements = new ArrayList<>();
@@ -396,12 +493,12 @@ final class Board
                     }
                 }
                 if (pool.stream().anyMatch(o -> o.key.equals(g.key))
-                    && !(g.category.equals("Pets") && g.tier == 3 && s.tier != 3)) continue;
+                    && !(g.category.equals("Pets") && g.tier == 3 && tier != 3)) continue;
                 if (!s.members && !a.temporary && save.parked.size() < SIZE) save.parked.add(a);
                 save.active.remove(a);
                 dirty = true;
             }
-            if (save.mediumPetRolled && s.tier == 3) pool.removeIf(g -> g.category.equals("Pets"));
+            if (save.mediumPetRolled && tier == 3) pool.removeIf(g -> g.category.equals("Pets"));
         }
         if (s.members && !save.parked.isEmpty() && save.active.size() < SIZE)
         {
@@ -424,7 +521,7 @@ final class Board
             Goal next = pick(s);
             if (next == null) break;
             Assignment a = new Assignment(next, s);
-            if (s.tier == 3 && next.category.equals("Pets"))
+            if (tier == 3 && next.category.equals("Pets"))
             {
                 save.mediumPetRolled = true;
                 pool.removeIf(g -> g.category.equals("Pets"));
@@ -441,7 +538,7 @@ final class Board
     {
         List<Goal> eligible = new ArrayList<>();
         for (Goal g : pool) if (available(g)) eligible.add(g);
-        return choose(eligible, s.tier);
+        return choose(eligible, rollTier(s));
     }
 
     Goal choose(List<Goal> eligible, int tier)

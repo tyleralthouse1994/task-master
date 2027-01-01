@@ -19,6 +19,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.Objects;
 import java.util.function.Consumer;
+import java.util.function.BiConsumer;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JDialog;
@@ -48,6 +49,11 @@ final class TrackerPanel extends JPanel
     private JDialog window;
     private TaskBook book, embedded;
     private Runnable guide;
+    private BiConsumer<TrackerView,Integer> modeHandler = (v, i) -> {};
+    private boolean choosing;
+    final JButton mode = new Action("Mode · Progression");
+    final JButton[] choices = new JButton[Snapshot.TIERS.length];
+    private final JButton hiscores = new Action("Community hiscores");
     final JButton roll = new Action("Roll a task");
     private final Action open = new Action("Tasks, ranks & history");
     private final Action inspect = new Action("Inspect");
@@ -87,7 +93,32 @@ final class TrackerPanel extends JPanel
             });
             body.add(card);
         }
+        body.add(mode);
+        mode.setToolTipText("Choose a sandbox tier or follow your earned rank. Other boards are paused.");
+        mode.addActionListener(e ->
+        {
+            choosing = !choosing;
+            body.refresh();
+            body.scrollRectToVisible(mode.getBounds());
+        });
+        for (int i = 0; i < choices.length; i++)
+        {
+            final int tier = i;
+            JButton option = new Action(i == 0 ? "Progression" : Snapshot.TIERS[i]);
+            choices[i] = option;
+            option.addActionListener(e ->
+            {
+                choosing = false;
+                body.refresh();
+                if (view != null && view.logSynced && view.mode != tier) modeHandler.accept(view, tier);
+            });
+            body.add(option);
+        }
         body.add(roll);
+        body.add(hiscores);
+        hiscores.setToolTipText("Open the optional public board in your browser. No character data is sent by Task Master.");
+        hiscores.addActionListener(e -> net.runelite.client.util.LinkBrowser.browse(
+            "https://task-master-hiscores.tyleralthouse1994.chatgpt.site/"));
         body.add(inspect);
         body.add(pin);
         body.add(wiki);
@@ -137,6 +168,7 @@ final class TrackerPanel extends JPanel
         open.setPreferredSize(new Dimension(184, larger ? 40 : 36));
     }
 
+    void onMode(BiConsumer<TrackerView,Integer> handler) { modeHandler = handler; }
     void onRoll(Consumer<TrackerView> handler) { this.handler = handler; }
     void onPin(Consumer<String> handler) { this.pinHandler = handler; }
 
@@ -219,7 +251,7 @@ final class TrackerPanel extends JPanel
         for (TrackerView.Card card : next.active)
         {
             if (card.progress == 0 || !"Clues".equals(card.goal.category)) continue;
-            Set<Integer> pool = next.ranks[next.tier].allocation.pool(card.goal.key);
+            Set<Integer> pool = next.ranks[next.rollTier].allocation.pool(card.goal.key);
             if (pool == null) continue;
             for (TrackerView.Card before : view.active)
             {
@@ -240,7 +272,11 @@ final class TrackerPanel extends JPanel
     void present(TrackerView next, String message)
     {
         boolean reset = next == null || view == null || !next.name.equals(view.name);
-        if (reset) expanded = null;
+        if (reset || next.mode != view.mode || !next.logSynced)
+        {
+            expanded = null;
+            choosing = false;
+        }
         observed = reset ? Map.of() : additions(next);
         view = next;
         if (details() == null) expanded = null;
@@ -383,7 +419,7 @@ final class TrackerPanel extends JPanel
                 if (this == open && isEnabled())
                     s = progression == DisplayStyle.DIARY ? "View diary"
                         : progression == DisplayStyle.COLLECTION_LOG ? "View collection log" : "View progression";
-                Color c = !isEnabled() ? TAN : hot || this == roll ? dark() ? ORANGE : YELLOW : Color.WHITE;
+                Color c = !isEnabled() ? TAN : hot || this == roll || this == mode && view != null && view.mode != 0 ? dark() ? ORANGE : YELLOW : Color.WHITE;
                 Font f = ThemeArt.font(larger ? 18 : 16, true, larger);
                 if (g.getFontMetrics(f).stringWidth(s) > w - 14)
                     f = ThemeArt.font(16, true);
@@ -429,7 +465,10 @@ final class TrackerPanel extends JPanel
             int width = Math.max(120, getWidth() > 0 ? getWidth() : 202);
             if (canvas != null && canvas.width == width) return;
             canvas = new SidebarCanvas(width, sidebar, layoutStyle, larger);
-            canvas.compose(view, status, pinned, expanded, observed, roll, cards, inspect, pin, wiki);
+            mode.setText(choosing ? "Cancel" : view == null || view.mode == 0
+                ? "Mode · Progression" : "Sandbox · " + Snapshot.TIERS[view.mode]);
+            canvas.compose(view, status, pinned, expanded, observed, roll, cards, inspect, pin, wiki,
+                mode, choices, choosing, hiscores);
         }
 
         @Override protected void paintComponent(Graphics graphics)

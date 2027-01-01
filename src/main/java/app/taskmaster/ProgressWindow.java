@@ -135,13 +135,14 @@ final class ProgressWindow extends JPanel
         // Inspect retained rolls in their original tier if a later rank no
         // longer adds a target here. Never leak them into the selected tier.
         String ownerTitle = title(owner);
-        int rank = view.tier;
+        int rank = view.rollTier;
         while (rank > 0)
         {
             boolean found = false;
             for (Progress.Check c : view.inspectChecks(rank))
                 if (c.category.equals(owner.category) && c.title.equals(ownerTitle) && visible(c)) found = true;
             if (found) break;
+            if (view.mode != 0) return false;
             --rank;
         }
         if (rank == 0) return false;

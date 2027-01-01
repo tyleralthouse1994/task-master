@@ -1,20 +1,65 @@
 # Task Master
 
-A RuneLite task roller for Old School RuneScape. Roll one task at a time and work on up to three at once. The board follows the character’s levels, journal, regional diaries, individual Combat Achievements and Collection Log.
+Roll goals in Old School RuneScape and track up to three at once. **Progression** follows your character’s earned tier. **Sandbox** lets you choose any tier from Beginner to Grandmaster. For example, a Medium character can roll only Master tasks while working toward Hard.
 
-![Sidebar and task catalogue with a simulated account](docs/styles.png)
+## Quick start
 
-## Play
+These screenshots show the RuneLite and Task Master panels running offline with a sample character.
 
-1. Open the die icon after logging in on a regular world. The plugin reads each character separately. A new player can receive the Tutorial Island introduction.
-2. Once your stats appear, open your own Collection Log and click **Search**. Leave the search field blank for a few seconds. The sidebar shows the game total and how many item IDs arrived. If the scan stalls, click **Back**, then **Search** to restart it. You can also do this to refresh a missing unlock.
-3. Click **Roll a task**. Click again to fill additional slots. Play normally. Each task finishes when the client reports enough new progress. Click an assignment to expand its details.
-4. Open **Progress** and choose a tier. Each tab shows requirements that start or increase in that tier. Selecting another tier keeps your category, even when that tier has no new goals there. Click anywhere on a requirement row to inspect it. **Skills** shows base levels and **History** keeps the last 14 completed rolls and a lifetime roll count.
-5. Click **Wiki** on a task, history entry or collection page to open the Old School RuneScape Wiki. Item icons in the grid, character requirements and skill cards link directly to their pages. A named Combat Achievement, diary or quest opens its own guide.
+### Install and sync
+
+Open RuneLite’s **Configuration** panel, click the **Plugin Hub** plug at the top right, search for **Task Master** and click **Install**. Log in on a regular world and click the gold die in the sidebar.
+
+Open your **in-game Collection Log** and click **Search**. Leave the field empty for a few seconds. Once Task Master shows your tier and mode, you’re ready to roll.
+
+![Plugin Hub search result with the green Install button, followed by the Task Master sync prompt](docs/setup/install.png)
+
+**Still waiting?** Open your own log outside a player-owned house. Click **Back**, then **Search** again. Repeat the scan to refresh a missing unlock. New characters may receive the Tutorial Island introduction first.
+
+### Choose a tier
+
+For normal progression, click **Roll a task**. To try Master, click **Mode · Progression**, select **Master** under **Sandbox tier**, then click **Roll a task**. Each click fills one open slot.
+
+![Oakleaf opens the mode menu, selects Master and rolls a Dragon warhammer task. The earned tier remains Medium.](docs/setup/sandbox.png)
+
+**No eligible tasks?** Sandbox sticks to your chosen tier even when its pool is empty. Check your world, quest and skill requirements, Collection Log progress and Wilderness settings. You can switch tiers at any time.
+
+### Check your assignment
+
+Click a task to expand it. **Inspect** opens details and **Wiki** opens the relevant Old School RuneScape Wiki guide. Play normally and Task Master updates the counter as you make progress.
+
+Click **View collection log** at the bottom of the default sidebar to open Task Master’s guide. In **Tasks**, select **Current pool** to see the goals for your chosen mode. Here, Oakleaf is still Medium and every result is Master.
+
+![Current pool showing Master tasks and the active Dragon warhammer goal for a Medium character](docs/setup/pool.png)
+
+### Resume Progression
+
+Click **Sandbox · Master** in the sidebar and choose **Progression**. Each character has separate boards for Progression and each sandbox tier. Inactive boards pause. Real unlocks still count toward your earned tier.
+
+Choose **Progress → Next tier** in the guide to see what’s left for promotion. Click a row to inspect it. **Skills** shows base levels. **History** lists the last 14 completed rolls and your lifetime count.
+
+![Progress shows the 38 remaining requirements for Oakleaf to advance from Medium to Hard](docs/setup/progress.png)
+
+## Community hiscores
+
+Open **Community hiscores** in the sidebar or [view the public standings](https://task-master-hiscores.tyleralthouse1994.chatgpt.site/). Anyone can search the board and rank participating characters by **Collections logged**, **Total level**, **Total XP** or **All clues**. The website reads those scores from the [official OSRS Hiscores](https://secure.runescape.com/m=hiscore_oldschool/overall). Scores refresh as people visit. Each row shows the last successful update.
+
+To join, click **Join the board**, sign in with ChatGPT on the website and enter your own OSRS display name. Confirm that you want the name and its public scores listed. Repeat for each character. Use **My characters** to remove an entry. If your name changes, remove the old one and join again.
+
+Participation is optional. Players declare their own names and plugin use. Jagex supplies the scores. The plugin opens the same link for everyone, without sending a character name, account identifier, tier, task history or Collection Log. The website keeps a private sign-in identifier so you can manage your entries. It never asks for your RuneScape password.
+
+## How Sandbox chooses tasks
+
+Your earned rank and promotion checklist keep following real game progress. The selected sandbox tier controls both manual rolls and **Keep three tasks active**. Promotions never change a fixed selection.
+
+- Quests, diaries and Combat Achievements use their listed difficulty. Known access requirements, Wilderness preferences and membership still apply.
+- Collection pages use the part of the target introduced by the chosen tier. For example, Barrows rewards 21–25 belong to Master. A character with 19 Barrows rewards can still roll other Master goals.
+- Combat, total level and quest point increments start at the previous tier’s threshold. Individual skill rolls also require the previous tier’s average skill level, rounded down.
+- Task cards and pins resume when you return to a board, provided their goals are still available. A goal met during the pause can retire without a second completion. **History** labels finished sandbox rolls with the chosen tier.
 
 ## Browse tasks
 
-**Tasks** opens on **All tiers**. Pick a tier to browse just that difficulty, or choose **Current pool** to see the rolls available under current access rules. Combine the tier and category filters with search. Completed goals have green text and a check. **Appearance → Hide completed** removes them across views.
+Select **All tiers** or a specific difficulty in **Tasks** to browse the catalogue without changing your rolls. Combine a category with search to narrow the results. Completed goals have green text and a check. **Appearance → Hide completed** hides them across views.
 
 **Tasks completed** credits goals already met on this character. The fraction covers every tier, even when you filter the list. It counts named achievements, quests and miniquests, regional diaries, level and quest-point milestones, and new or increased Collection Log targets. Individual skill rolls contribute to total-level milestones and the final goal of 99 in each skill. Repeated rolls toward the same goal do not add extra entries. A pet in Medium also satisfies the first Hard pet target. Optional cape milestones appear only when enabled. The available catalogue varies with account exemptions and the Wilderness setting. A question mark means a reading is still missing.
 
@@ -28,7 +73,7 @@ The list includes unmet character requirements even if you hide those on the ind
 
 [Preview the Next tier view on a simulated account](docs/next-tier.png)
 
-Every requirement to finish the current tier must be met. Existing progress counts before the first roll. The first unfinished tier is the active tier. The sidebar percentage is the fraction of that tier’s requirements you have met. Page counts still use the full target for that tier. A single remaining named item can hold a high-level account in Beginner. The checklist shows why.
+Every requirement to finish the current tier must be met. Existing progress counts before the first roll. The first unfinished tier is your earned rank. The sidebar percentage is the fraction of that tier’s requirements you have met. Page counts still use the full target for that tier. A single remaining named item can hold a high-level account in Beginner. The checklist shows why.
 
 The table shows the full targets before Wilderness filtering. The checklist reflects the current setting and character.
 
@@ -58,7 +103,7 @@ Open the RuneLite plugin configuration, search for **Task Master** and select it
 | Show tier requirements | On | Include the full character requirements for the inspected tier, including unchanged targets. This setting only affects the display. |
 | Hide completed | Off | Hide satisfied goals, finished categories, obtained items and level 99 skills across all tiers and styles. History remains available. |
 
-The **Overlay** section controls visibility separately from appearance. **Show** defaults to Latest progress. Select **All active** for up to three tasks. For **Pinned task**, right-click a task to pin or unpin it, or click the card and choose **Pin**. When no pin is active, the overlay follows the latest progress. Pins are saved per character. The two visibility switches hide the overlay while fighting or banking. Background opacity defaults to 85%.
+The **Overlay** section controls visibility separately from appearance. **Show** defaults to Latest progress. Select **All active** for up to three tasks. For **Pinned task**, right-click a task to pin or unpin it, or click the card and choose **Pin**. When no pin is active, the overlay follows the latest progress. Pins are saved separately for each character and board. The two visibility switches hide the overlay while fighting or banking. Background opacity defaults to 85%.
 
 Style settings follow the active RuneLite settings profile. Character progress and the pinned task use separate RuneScape profile keys. The Plugin Hub identifier is `task-master`. The internal configuration key remains `gnomework` for compatibility with existing profiles.
 
@@ -77,11 +122,11 @@ The Collection Log records permanent ownership without recording the difficulty 
 
 Task access uses known quest, level, world and encounter conditions. Equipment, travel costs, other players and all temporary requirements cannot be guaranteed. Some Slayer bosses need a current assignment. Special modes with temporary stats or separate game rules pause tracking. Future content and script changes may require a catalog update.
 
-The plugin uses RuneLite profile configuration for task history, active progress and the item cache. Wiki links open in your browser only after a click. The plugin does not send character names, task progress or account details to the Wiki. It reads game events without taking game actions. Upgrading from the earlier board retires obsolete active objectives and retains valid history and the log cache.
+The plugin uses RuneLite profile configuration for task history, active progress and the item cache. Wiki links open in your browser only after a click. The plugin does not send character names, task progress or account details to the Wiki. It reads game events without taking game actions. Existing 5.1.4 characters start in Progression with their saved tasks. Choosing Sandbox for the first time upgrades that character’s board to save format 3. Earlier versions cannot read that format.
 
 ## Development
 
-Version 5.1.4 targets Java 11 and was tested with JDK 17 against RuneLite 1.13.10. The project includes the Gradle 8.14.3 wrapper. The build uses the latest RuneLite release by default. The following commands pin the tested API.
+Version 5.2.0 targets Java 11 and was tested with JDK 21 and Gradle 8.10 against RuneLite 1.13.10. The project includes the Gradle 8.14.3 wrapper. The build uses the latest RuneLite release by default. The following commands pin the tested API.
 
 ```text
 gradlew.bat -PclientVersion=1.13.10 clean check jar
